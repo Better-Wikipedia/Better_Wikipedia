@@ -51,6 +51,37 @@ test('preserves article links, Wikimedia images, and math markup', () => {
   assert.equal(root.querySelectorAll('math mrow, math mi, math mo, math mn, math msup').length, 8);
 });
 
+test('replaces template integral images with native MathML', () => {
+  const output = sanitizeArticleHtml(`
+    <span class="nowrap">
+      <math class="mwe-math-element"><mrow><mi>F</mi><mo>=</mo></mrow></math>
+      <span class="skin-invert"><img alt="\\oiint" src="https://upload.wikimedia.org/example.png" width="25" height="44"></span>
+      <span style="position:relative; right:8px; top:18px">
+        <math class="mwe-math-element"><mrow><mi>S</mi></mrow></math>
+      </span>
+      <math class="mwe-math-element"><mrow><mi>F</mi></mrow></math>
+    </span>
+  `, document);
+  const root = document.createElement('div');
+  root.innerHTML = output;
+  const integral = root.querySelector('math.template-integral');
+
+  assert.equal(integral.querySelector('msub > mo').textContent, '∯');
+  assert.equal(integral.querySelector('msub > mrow').textContent, 'S');
+  assert.equal(root.querySelector('img'), null);
+  assert.equal(root.querySelectorAll('math').length, 3);
+});
+
+test('leaves non-integral article images intact', () => {
+  const output = sanitizeArticleHtml(`
+    <img class="mw-file-element" alt="A vector field" src="https://upload.wikimedia.org/example.png">
+  `, document);
+  const root = document.createElement('div');
+  root.innerHTML = output;
+
+  assert.equal(root.querySelector('img').alt, 'A vector field');
+});
+
 test('extracts a safe plain-text title', () => {
   assert.equal(plainTextHtml('<b>Schrödinger</b> equation <script>bad()</script>', document), 'Schrödinger equation');
 });
@@ -70,6 +101,13 @@ test('converts common MathML structures to LaTeX', () => {
   assert.match(latex, /\{c\}\^\{2\}/);
   assert.match(latex, /\\frac\{E\}\{\{m\}_\{0\}\}/);
   assert.match(latex, /=/);
+});
+
+test('converts native multiple-integral symbols to LaTeX', () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<math><msub><mo>∯</mo><mi>S</mi></msub></math>';
+
+  assert.equal(mathToLatex(root.querySelector('math')), '{\\oiint}_{S}');
 });
 
 test('prefers embedded TeX annotations and extracts copy formats', () => {

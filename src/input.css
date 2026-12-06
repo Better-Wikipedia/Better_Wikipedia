@@ -295,8 +295,35 @@ body { background: var(--bg); color: var(--fg); }
   overflow-y: hidden;
   padding-block: .12em;
   line-height: normal;
+  font-family: "Cambria Math", "STIX Two Math", "STIX Math", "Latin Modern Math", serif;
+  font-size: 1.08em;
+  font-style: normal;
+  text-rendering: optimizeLegibility;
 }
-.article .mwe-math-fallback-image-display { display: block; margin: .5rem auto; }
+.article .mwe-math-element-inline {
+  vertical-align: middle;
+}
+.article .mwe-math-element-display {
+  display: block;
+  margin: .6rem auto 1rem;
+  padding-inline: .25rem;
+  font-size: 1.12em;
+  text-align: center;
+}
+.article .mwe-math-fallback-image-display { display: block; margin: .6rem auto; }
+.article math.template-integral {
+  overflow: visible;
+  padding-block: 0;
+}
+.article .nowrap:has(math) {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
 .article math.equation-interactive {
   cursor: pointer; border-radius: .35rem; outline: 1px solid transparent;
   transition: outline-color .15s, background-color .15s;

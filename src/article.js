@@ -21,6 +21,53 @@
     'lang', 'loading', 'mathvariant', 'role', 'rowspan', 'scope', 'scriptlevel',
     'src', 'href', 'stretchy', 'title', 'width', 'xmlns',
   ]);
+  const TEMPLATE_INTEGRALS = new Map([
+    ['\\int', '∫'],
+    ['\\iint', '∬'],
+    ['\\iiint', '∭'],
+    ['\\iiiint', '⨌'],
+    ['\\oint', '∮'],
+    ['\\oiint', '∯'],
+    ['\\oiiint', '∰'],
+  ]);
+
+  function integralMathElement(documentObject, symbol, scriptContent) {
+    const math = documentObject.createElement('math');
+    math.className = 'mwe-math-element mwe-math-element-inline template-integral';
+    math.setAttribute('display', 'inline');
+    const label = [...TEMPLATE_INTEGRALS].find(([, value]) => value === symbol)?.[0] || symbol;
+    math.setAttribute('aria-label', label);
+
+    const operator = documentObject.createElement('mo');
+    operator.setAttribute('stretchy', 'false');
+    operator.textContent = symbol;
+
+    if (scriptContent) {
+      const subscript = documentObject.createElement('msub');
+      const script = documentObject.createElement('mrow');
+      script.append(...[...scriptContent.childNodes].map((node) => node.cloneNode(true)));
+      subscript.append(operator, script);
+      math.append(subscript);
+    } else {
+      math.append(operator);
+    }
+    return math;
+  }
+
+  function replaceTemplateIntegralImages(template, documentObject) {
+    template.content.querySelectorAll('img[alt]').forEach((image) => {
+      const symbol = TEMPLATE_INTEGRALS.get(image.alt.trim());
+      if (!symbol) return;
+
+      const container = image.closest('.skin-invert') || image;
+      const next = container.nextElementSibling;
+      const scriptContent = next?.childElementCount === 1 && next.firstElementChild?.localName === 'math'
+        ? next.firstElementChild
+        : null;
+      container.replaceWith(integralMathElement(documentObject, symbol, scriptContent));
+      if (scriptContent) next.remove();
+    });
+  }
 
   function isSafeLink(value) {
     return value.startsWith('/wiki/')
@@ -46,6 +93,8 @@
   function sanitizeArticleHtml(html, documentObject = document) {
     const template = documentObject.createElement('template');
     template.innerHTML = html;
+
+    replaceTemplateIntegralImages(template, documentObject);
 
     template.content.querySelectorAll('[src^="//"]').forEach((element) => {
       element.setAttribute('src', `https:${element.getAttribute('src')}`);
@@ -96,7 +145,8 @@
     ['≤', '\\leq'], ['≥', '\\geq'], ['≠', '\\neq'], ['≈', '\\approx'],
     ['∝', '\\propto'], ['∈', '\\in'], ['∉', '\\notin'], ['∞', '\\infty'],
     ['→', '\\to'], ['↦', '\\mapsto'], ['∂', '\\partial'], ['∇', '\\nabla'],
-    ['∫', '\\int'], ['∮', '\\oint'], ['∑', '\\sum'], ['∏', '\\prod'],
+    ['∫', '\\int'], ['∬', '\\iint'], ['∭', '\\iiint'], ['⨌', '\\iiiint'],
+    ['∮', '\\oint'], ['∯', '\\oiint'], ['∰', '\\oiiint'], ['∑', '\\sum'], ['∏', '\\prod'],
     ['√', '\\sqrt'], ['→', '\\rightarrow'], ['∀', '\\forall'], ['∃', '\\exists'],
   ]);
   const LATEX_GREEK = new Map([
