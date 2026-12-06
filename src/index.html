@@ -54,18 +54,8 @@
       </div>
       <button id="closeShortcuts" type="button" class="settings-close" aria-label="Close keyboard shortcuts">×</button>
     </div>
-    <dl class="shortcuts-list">
-      <div><dt>Search Better Wikipedia</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></dd></div>
-      <div><dt>Open Spotlight</dt><dd><kbd>Ctrl</kbd><kbd>K</kbd></dd></div>
-      <div><dt>Search open tabs</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></dd></div>
-      <div><dt>Find in page</dt><dd><kbd>Ctrl</kbd><kbd>F</kbd></dd></div>
-      <div><dt>Show shortcuts</dt><dd><kbd>Ctrl</kbd><kbd>.</kbd></dd></div>
+    <dl id="shortcutReference" class="shortcuts-list">
       <div><dt>Inspect an equation</dt><dd>Click or focus an equation, then press <kbd>Enter</kbd></dd></div>
-      <div><dt>New tab</dt><dd><kbd>Ctrl</kbd><kbd>T</kbd></dd></div>
-      <div><dt>Close tab</dt><dd><kbd>Ctrl</kbd><kbd>W</kbd></dd></div>
-      <div><dt>Next / previous tab</dt><dd><kbd>Ctrl</kbd><kbd>Tab</kbd> / <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Tab</kbd></dd></div>
-      <div><dt>Go to tab 1–9</dt><dd><kbd>Ctrl</kbd><kbd>1–9</kbd></dd></div>
-      <div><dt>Back / forward</dt><dd><kbd>Alt</kbd><kbd>←</kbd> / <kbd>Alt</kbd><kbd>→</kbd></dd></div>
     </dl>
   </dialog>
 
@@ -158,7 +148,7 @@
         <button type="button" data-settings-tab="appearance" aria-selected="true">Appearance</button>
         <button type="button" data-settings-tab="reading" aria-selected="false">Reading</button>
         <button type="button" data-settings-tab="physics" aria-selected="false">Physics &amp; maths</button>
-        <button type="button" data-settings-tab="effects" aria-selected="false">Effects</button>
+        <button type="button" data-settings-tab="shortcuts" aria-selected="false">Keyboard shortcuts</button>
       </nav>
 
       <section class="settings-section settings-panel" data-settings-panel="appearance">
@@ -168,11 +158,11 @@
           <button class="theme-option" data-theme-option="quantum" role="radio">
             <span class="theme-swatch swatch-quantum"></span><span><strong>Quantum</strong><small>Cool, focused dark</small></span>
           </button>
-          <button class="theme-option" data-theme-option="solarized-dark" role="radio">
-            <span class="theme-swatch swatch-solarized-dark"></span><span><strong>Solarized Dark</strong><small>Low-contrast dark</small></span>
+          <button class="theme-option" data-theme-option="solarised-dark" role="radio">
+            <span class="theme-swatch swatch-solarised-dark"></span><span><strong>solarised Dark</strong><small>Low-contrast dark</small></span>
           </button>
-          <button class="theme-option" data-theme-option="solarized-light" role="radio">
-            <span class="theme-swatch swatch-solarized-light"></span><span><strong>Solarized Light</strong><small>Warm, gentle light</small></span>
+          <button class="theme-option" data-theme-option="solarised-light" role="radio">
+            <span class="theme-swatch swatch-solarised-light"></span><span><strong>solarised Light</strong><small>Warm, gentle light</small></span>
           </button>
           <button class="theme-option" data-theme-option="paper" role="radio">
             <span class="theme-swatch swatch-paper"></span><span><strong>Paper</strong><small>Simple and bright</small></span>
@@ -186,6 +176,11 @@
           <button class="theme-option" data-theme-option="aurora" role="radio">
             <span class="theme-swatch swatch-aurora"></span><span><strong>Aurora</strong><small>Rich atmospheric color</small></span>
           </button>
+        </div>
+        <div class="highlight-palette-settings">
+          <h2>Highlight &amp; group swatches</h2>
+          <p>Choose the shared marker colors used for article highlights and tab groups.</p>
+          <div id="highlightPaletteOptions" class="highlight-palette-grid" role="radiogroup" aria-label="Highlight and group swatches"></div>
         </div>
         <div class="settings-controls taskbar-icon-settings">
           <div class="setting-row">
@@ -279,18 +274,17 @@
         <p class="settings-hint">Changes are saved automatically and affect article tools and the Spotlight search.</p>
       </section>
 
-      <section class="settings-section settings-panel" data-settings-panel="effects" hidden>
-        <h2>Effects</h2>
-        <label class="setting-row" for="motion">
-          <span><strong>Particle background</strong><small>Animated constellation on the home page</small></span>
-          <input id="motion" type="checkbox" class="settings-checkbox" />
-        </label>
+      <section class="settings-section settings-panel" data-settings-panel="shortcuts" hidden>
+        <h2>Keyboard shortcuts</h2>
+        <p>Select a shortcut, then press its replacement. Press Delete to restore the default.</p>
+        <div id="shortcutSettings" class="settings-controls"></div>
+        <button id="resetShortcuts" type="button" class="secondary-action">Reset all shortcuts</button>
+        <p class="settings-hint">The global Spotlight shortcut works even when Better Wikipedia is not focused.</p>
       </section>
     </div>
   </section>
 
   <main id="scroll" class="flex-1 overflow-y-auto select-text relative">
-    <canvas id="particles" class="fixed inset-0 z-0 pointer-events-none opacity-60"></canvas>
     <div id="view" class="relative z-10"></div>
   </main>
 
@@ -323,7 +317,10 @@
       </div>
       <div class="tab-group-fields">
         <label for="tabGroupName"><span>Group name</span><input id="tabGroupName" maxlength="60" required autocomplete="off" placeholder="Research project" /></label>
-        <label for="tabGroupColor"><span>Group color</span><input id="tabGroupColor" type="color" value="#3b82f6" /></label>
+        <div class="tab-group-color-field">
+          <span>Group color</span>
+          <div id="tabGroupColors" class="annotation-colors tab-group-colors" role="radiogroup" aria-label="Group color"></div>
+        </div>
         <div class="dialog-actions">
           <button id="cancelTabGroup" type="button" class="equation-action">Cancel</button>
           <button id="saveTabGroup" type="submit" class="primary-action">Create group</button>

@@ -43,20 +43,37 @@ let offlineTitles = new Set();
 let activeLibraryTab = 'bookmarks';
 let activeCitationFormat = 'plainText';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const savedMotion = localStorage.getItem('motion');
-let motionEnabled = savedMotion === null ? !reducedMotion.matches : savedMotion === 'true';
 let saveSessionTimer = 0;
 let physicsPreferences = window.BetterWikiPhysics.loadFeaturePreferences(localStorage);
 let readingSession = null;
 let readingStatsNoticeShown = false;
 const annotationStore = window.BetterWikiAnnotations.createAnnotationStore(localStorage);
-const TAB_GROUP_COLORS = Object.freeze(['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#6366f1', '#a855f7']);
 let draggedTabId = null;
 let tabMenuTabId = null;
 let pendingGroupTabIds = [];
 let pendingGroupId = null;
+let pendingGroupColor = 'blue';
 let tabGroups = [];
 let activeAnnotation = null;
+let highlightPaletteName = 'classic';
+
+function highlightColors() {
+  return window.BetterWikiAnnotations.PALETTES[highlightPaletteName]?.colors
+    || window.BetterWikiAnnotations.PALETTES.classic.colors;
+}
+
+function highlightHex(name) {
+  return highlightColors().find(([color]) => color === name)?.[1] || highlightColors()[4][1];
+}
+
+function highlightColorName(hex) {
+  const normalized = String(hex || '').toLocaleLowerCase();
+  for (const palette of Object.values(window.BetterWikiAnnotations.PALETTES)) {
+    const match = palette.colors.find(([, value]) => value.toLocaleLowerCase() === normalized);
+    if (match) return match[0];
+  }
+  return 'blue';
+}
 
 /* ---------------- Tabs ---------------- */
 function newTab(title = null, activate = true) {
@@ -169,7 +186,8 @@ function createOrEditGroup(ids, groupId = null) {
   if (!pendingGroupTabIds.length) return;
   const existing = groupId ? tabGroups.find((group) => group.id === groupId) : null;
   $('tabGroupName').value = existing?.name || '';
-  $('tabGroupColor').value = existing?.color || TAB_GROUP_COLORS[tabGroups.length % TAB_GROUP_COLORS.length];
+  pendingGroupColor = existing?.swatch || highlightColors()[tabGroups.length % highlightColors().length][0];
+  renderGroupColorPicker();
   $('tabGroupTitle').textContent = existing ? 'Edit tab group' : 'Create tab group';
   $('saveTabGroup').textContent = existing ? 'Save group' : 'Create group';
   $('tabGroupDialog').showModal();
@@ -179,7 +197,6 @@ function createOrEditGroup(ids, groupId = null) {
 function saveTabGroup(event) {
   event.preventDefault();
   const name = $('tabGroupName').value.trim().replace(/\s+/g, ' ');
-  const color = $('tabGroupColor').value.toLowerCase();
   if (!name) {
     $('tabGroupName').focus();
     return;
@@ -187,7 +204,8 @@ function saveTabGroup(event) {
   const existing = pendingGroupId ? tabGroups.find((group) => group.id === pendingGroupId) : null;
   const group = existing || { id: `group-${Date.now()}`, collapsed: false };
   group.name = name.slice(0, 60);
-  group.color = /^#[0-9a-f]{6}$/.test(color) ? color : TAB_GROUP_COLORS[0];
+  group.swatch = highlightColors().some(([color]) => color === pendingGroupColor) ? pendingGroupColor : 'blue';
+  group.color = highlightHex(group.swatch);
   if (!existing) tabGroups.push(group);
   pendingGroupTabIds.forEach((id) => {
     const tab = tabs.find((candidate) => candidate.id === id);
@@ -199,6 +217,12 @@ function saveTabGroup(event) {
   $('tabGroupDialog').close();
   renderTabs();
   scheduleSessionSave();
+}
+
+function renderGroupColorPicker() {
+  $('tabGroupColors').innerHTML = highlightColors().map(([name, hex, label]) =>
+    `<button type="button" role="radio" data-group-color="${name}" aria-checked="${name === pendingGroupColor}" aria-label="${label}" title="${label}" style="--highlight-color:${hex}"></button>`
+  ).join('');
 }
 
 function groupInitials(name) {
@@ -323,14 +347,14 @@ function renderTabs() {
     if (group && !renderedGroups.has(group.id)) {
       renderedGroups.add(group.id);
       groupToggle = `<button type="button" class="tab-group-toggle" data-group-toggle="${group.id}"
-        style="--group-color:${group.color}" aria-expanded="${!group.collapsed}"
+        style="--group-color:${group.swatch ? highlightHex(group.swatch) : group.color}" aria-expanded="${!group.collapsed}"
         aria-label="${group.collapsed ? 'Expand' : 'Collapse'} ${escapeHtml(group.name)} group"
         title="${escapeHtml(group.name)}">${escapeHtml(groupInitials(group.name))}</button>`;
     }
     if (group?.collapsed) return groupToggle;
     return `${groupToggle}<div data-id="${tab.id}" role="tab" aria-selected="${tab.id === activeId}" draggable="true" tabindex="${tab.id === activeId ? '0' : '-1'}" class="no-drag browser-tab group flex items-center gap-2 h-full max-w-56 min-w-24 flex-1 px-3 rounded-t-lg text-sm cursor-default ${group ? 'tab-grouped' : ''}
       ${tab.id === activeId ? 'bg-bg text-fg glass-surface' : 'text-muted hover:bg-panel2/60'}">
-      ${group ? `<i class="tab-group-line" style="--group-color:${group.color}"></i>` : ''}
+      ${group ? `<i class="tab-group-line" style="--group-color:${group.swatch ? highlightHex(group.swatch) : group.color}"></i>` : ''}
       <span class="truncate flex-1">${escapeHtml(tab.label)}</span>
       <button type="button" data-close="${tab.id}" aria-label="Close ${escapeHtml(tab.label)} tab" class="size-5 rounded hover:bg-panel2 text-muted opacity-0 group-hover:opacity-100 ${tab.id === activeId ? 'opacity-100' : ''}">×</button>
     </div>`;
@@ -545,7 +569,8 @@ function persistSession() {
     groups: tabGroups.map((group) => ({
       id: group.id,
       name: group.name.slice(0, 60),
-      color: /^#[0-9a-f]{6}$/i.test(group.color) ? group.color : TAB_GROUP_COLORS[0],
+      swatch: highlightColorName(group.swatch ? highlightHex(group.swatch) : group.color),
+      color: highlightHex(group.swatch || highlightColorName(group.color)),
       collapsed: Boolean(group.collapsed),
     })),
     tabs: tabs.map((tab) => {
@@ -593,7 +618,10 @@ function restoreSession() {
     return [{
       id: source.id.slice(0, 80),
       name: source.name.trim().slice(0, 60) || 'Tab group',
-      color: /^#[0-9a-f]{6}$/i.test(source.color) ? source.color : TAB_GROUP_COLORS[0],
+      swatch: source.swatch && highlightColors().some(([name]) => name === source.swatch)
+        ? source.swatch
+        : highlightColorName(source.color),
+      color: /^#[0-9a-f]{6}$/i.test(source.color) ? source.color : highlightHex('blue'),
       collapsed: Boolean(source.collapsed),
     }];
   }) : [];
@@ -620,7 +648,8 @@ function restoreSession() {
         migratedGroups.set(tab.groupId, {
           id: tab.groupId,
           name: `Group ${migratedGroups.size + 1}`,
-          color: /^#[0-9a-f]{6}$/i.test(source.groupColor) ? source.groupColor : TAB_GROUP_COLORS[0],
+          swatch: highlightColorName(source.groupColor),
+          color: /^#[0-9a-f]{6}$/i.test(source.groupColor) ? source.groupColor : highlightHex('blue'),
           collapsed: false,
         });
       }
@@ -684,7 +713,6 @@ function renderView() {
     activeEquationIndex = -1;
     $('equationNavigation').hidden = true;
   }
-  particles.enable(home && motionEnabled);
   if (home) {
     stopReadingSession();
     view.innerHTML = homeHtml();
@@ -702,7 +730,7 @@ function renderView() {
     view.innerHTML = `<div class="max-w-xl mx-auto px-8 py-24 text-center">
       <div class="text-5xl mb-4">⚛</div><div class="text-lg mb-1">Couldn't load this page</div>
       <div class="text-muted text-sm">${escapeHtml(t.error)}</div>
-      <button type="button" data-retry-article class="mt-5 px-4 py-2 rounded-lg bg-accent text-bg font-semibold">Try again</button>
+      <button type="button" data-retry-article class="mt-5 px-4 py-2 rounded-lg bg-accent font-semibold">Try again</button>
     </div>`;
     return;
   }
@@ -1165,8 +1193,9 @@ function jumpToAnnotation(id) {
 
 function updateContents() {
   if (!contentsEntries.length || !contentsEntries[0].heading.isConnected) return;
-  const pane = view.querySelector(`[data-pane-tab="${activeId}"]`) || scroller;
-  const threshold = pane.getBoundingClientRect().top + 24;
+  const pane = view.querySelector(`[data-pane-tab="${activeId}"]`);
+  const scrollContainer = scroller.classList.contains('has-split') && pane ? pane : scroller;
+  const threshold = scrollContainer.getBoundingClientRect().top + 24;
   let active = contentsEntries[0];
   for (const entry of contentsEntries) {
     if (entry.heading.getBoundingClientRect().top <= threshold) active = entry;
@@ -1176,10 +1205,13 @@ function updateContents() {
     if (link === active.link) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
   });
-  const nav = active.link.parentElement;
-  if (active.link.offsetTop < nav.scrollTop) nav.scrollTop = active.link.offsetTop;
-  else if (active.link.offsetTop + active.link.offsetHeight > nav.scrollTop + nav.clientHeight) {
-    nav.scrollTop = active.link.offsetTop + active.link.offsetHeight - nav.clientHeight;
+  const contents = active.link.closest('.article-contents');
+  const contentsRect = contents.getBoundingClientRect();
+  const linkRect = active.link.getBoundingClientRect();
+  if (linkRect.top < contentsRect.top) {
+    contents.scrollTop += linkRect.top - contentsRect.top;
+  } else if (linkRect.bottom > contentsRect.bottom) {
+    contents.scrollTop += linkRect.bottom - contentsRect.bottom;
   }
 }
 
@@ -1340,12 +1372,12 @@ view.addEventListener('auxclick', (e) => {
 
 /* ---------------- Themes ---------------- */
 const OVERLAY = {
-  'quantum': ['#121829', '#8392b8'], 'solarized-dark': ['#073642', '#657b83'],
-  'solarized-light': ['#eee8d5', '#657b83'], 'paper': ['#f0f0f2', '#76767f'],
+  'quantum': ['#121829', '#8392b8'], 'solarised-dark': ['#073642', '#657b83'],
+  'solarised-light': ['#eee8d5', '#657b83'], 'paper': ['#f0f0f2', '#76767f'],
   'glass': ['#00000000', '#f2f5ff'], 'glass-light': ['#edf4fb', '#59647b'],
   'aurora': ['#08101e', '#9aaac9'],
 };
-const LIGHT_THEMES = new Set(['solarized-light', 'paper', 'glass-light']);
+const LIGHT_THEMES = new Set(['solarised-light', 'paper', 'glass-light']);
 const ACCENTS = {
   blue: '#3973ff',
   violet: '#8b5cf6',
@@ -1369,7 +1401,6 @@ function setTheme(name) {
   window.api.setOverlay(...OVERLAY[theme]);
   updateThemeLogo(theme);
   setTaskbarIcon(localStorage.getItem('taskbarIcon') || 'auto');
-  particles.recolor();
 }
 
 function logoForTheme(theme) {
@@ -1399,7 +1430,28 @@ function setAccent(name) {
   else document.documentElement.style.setProperty('--accent', ACCENTS[accent]);
   $('accentColor').value = accent;
   localStorage.setItem('accentColor', accent);
-  particles.recolor();
+}
+
+function setHighlightPalette(name, rerender = true) {
+  highlightPaletteName = Object.hasOwn(window.BetterWikiAnnotations.PALETTES, name) ? name : 'classic';
+  const colors = highlightColors();
+  colors.forEach(([color, hex]) => {
+    document.documentElement.style.setProperty(`--highlight-${color}`, hex);
+  });
+  localStorage.setItem('highlightPalette', highlightPaletteName);
+  $('highlightPaletteOptions').innerHTML = Object.entries(window.BetterWikiAnnotations.PALETTES).map(([id, palette]) =>
+    `<button type="button" class="highlight-palette-option" data-highlight-palette="${id}" role="radio"
+      aria-checked="${id === highlightPaletteName}">
+      <span class="palette-preview" aria-hidden="true">${palette.colors.map(([, hex]) =>
+        `<i style="--preview-color:${hex}"></i>`).join('')}</span>
+      <span><strong>${escapeHtml(palette.name)}</strong><small>${escapeHtml(palette.description)}</small></span>
+    </button>`
+  ).join('');
+  if (rerender) {
+    renderGroupColorPicker();
+    renderTabs();
+    renderView();
+  }
 }
 
 function setInterfaceDensity(name) {
@@ -1415,7 +1467,6 @@ function openSettings() {
   $('settings').hidden = false;
   $('scroll').hidden = true;
   $('openSettings').setAttribute('aria-expanded', 'true');
-  particles.enable(false);
   syncPhysicsSettings();
   $('closeSettings').focus();
 }
@@ -1442,6 +1493,188 @@ function syncPhysicsSettings() {
     input.disabled = input.dataset.physicsPreference === 'symbolHints'
       && !physicsPreferences.equationTools;
   });
+}
+
+const SHORTCUT_DEFINITIONS = [
+  ['globalSearch', 'Global Spotlight', 'CommandOrControl+Shift+Space', 'Works while Better Wikipedia is in the background'],
+  ['search', 'Open Spotlight', 'Ctrl+K', 'Search from inside Better Wikipedia'],
+  ['searchTabs', 'Search open tabs', 'Ctrl+Shift+A', 'Focus the open-tab search'],
+  ['find', 'Find in page', 'Ctrl+F', 'Find text in the current article'],
+  ['showShortcuts', 'Show shortcuts', 'Ctrl+.', 'Open the keyboard shortcut reference'],
+  ['newTab', 'New tab', 'Ctrl+T', 'Create a blank tab'],
+  ['closeTab', 'Close tab', 'Ctrl+W', 'Close the active tab'],
+  ['nextTab', 'Next tab', 'Ctrl+Tab', 'Switch to the next tab'],
+  ['previousTab', 'Previous tab', 'Ctrl+Shift+Tab', 'Switch to the previous tab'],
+  ['tabNumber', 'Go to tab 1–9', 'Ctrl+1-9', 'Switch to a tab by position'],
+  ['back', 'Back', 'Alt+Left', 'Navigate to the previous page'],
+  ['forward', 'Forward', 'Alt+Right', 'Navigate to the next page'],
+];
+const DEFAULT_SHORTCUTS = Object.freeze(Object.fromEntries(
+  SHORTCUT_DEFINITIONS.map(([id, , shortcut]) => [id, shortcut]),
+));
+const SHORTCUT_STORAGE_KEY = 'keyboardShortcuts';
+let shortcutBindings = loadShortcuts();
+let capturingShortcutAction = null;
+
+function loadShortcuts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SHORTCUT_STORAGE_KEY) || '{}');
+    return Object.fromEntries(SHORTCUT_DEFINITIONS.map(([id]) => [
+      id,
+      isShortcutString(saved[id]) ? saved[id] : DEFAULT_SHORTCUTS[id],
+    ]));
+  } catch (error) {
+    console.error('Could not load keyboard shortcuts:', error);
+    return { ...DEFAULT_SHORTCUTS };
+  }
+}
+
+function isShortcutString(value) {
+  return typeof value === 'string'
+    && value.length <= 40
+    && /^(?:CommandOrControl|Ctrl|Alt|Shift|Meta)(?:\+(?:CommandOrControl|Ctrl|Alt|Shift|Meta))*\+(?:F(?:[1-9]|1[0-2])|[A-Z0-9.,/;=\\-]|Tab|Space|Left|Right|Up|Down|1-9)$/i.test(value);
+}
+
+function saveShortcutBindings() {
+  localStorage.setItem(SHORTCUT_STORAGE_KEY, JSON.stringify(shortcutBindings));
+}
+
+function shortcutKeyFromEvent(event) {
+  const aliases = {
+    ' ': 'Space',
+    ArrowLeft: 'Left',
+    ArrowRight: 'Right',
+    ArrowUp: 'Up',
+    ArrowDown: 'Down',
+  };
+  return aliases[event.key] || (event.key === 'Tab' || /^f\d{1,2}$/i.test(event.key)
+    ? event.key.length > 1 ? `${event.key[0].toUpperCase()}${event.key.slice(1)}` : event.key.toUpperCase()
+    : event.key.length === 1 ? event.key.toUpperCase() : '');
+}
+
+function shortcutFromEvent(event) {
+  const key = shortcutKeyFromEvent(event);
+  if (!key) return null;
+  const parts = [];
+  if (event.ctrlKey) parts.push('Ctrl');
+  if (event.metaKey) parts.push('Meta');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  if (!parts.length) return null;
+  if (key.length === 1 && /[1-9]/.test(key) && capturingShortcutAction === 'tabNumber') {
+    return `${parts.join('+')}+1-9`;
+  }
+  return `${parts.join('+')}+${key}`;
+}
+
+function shortcutMatches(event, shortcut) {
+  const parts = shortcut.split('+');
+  const key = parts.pop();
+  const modifiers = new Set(parts.map((part) => part === 'CommandOrControl' ? 'Ctrl' : part));
+  const expectedKey = key === 'Space' ? ' ' : key === 'Left' ? 'ArrowLeft'
+    : key === 'Right' ? 'ArrowRight' : key === 'Up' ? 'ArrowUp'
+      : key === 'Down' ? 'ArrowDown' : key;
+  if (!!event.ctrlKey !== modifiers.has('Ctrl') || !!event.metaKey !== modifiers.has('Meta')
+    || !!event.altKey !== modifiers.has('Alt') || !!event.shiftKey !== modifiers.has('Shift')) return false;
+  if (key === '1-9') return /^[1-9]$/.test(event.key);
+  return event.key.toLowerCase() === expectedKey.toLowerCase();
+}
+
+function displayShortcut(shortcut) {
+  return shortcut
+    .replaceAll('CommandOrControl', 'Ctrl')
+    .replaceAll('Left', '←')
+    .replaceAll('Right', '→')
+    .replaceAll('Up', '↑')
+    .replaceAll('Down', '↓');
+}
+
+function shortcutKeysHtml(shortcut) {
+  return displayShortcut(shortcut).split('+').map((part) => `<kbd>${escapeHtml(part)}</kbd>`).join('');
+}
+
+function renderShortcutUi() {
+  const definitionById = new Map(SHORTCUT_DEFINITIONS.map((definition) => [definition[0], definition]));
+  $('shortcutSettings').innerHTML = SHORTCUT_DEFINITIONS.map(([id, label, , description]) => `
+    <div class="setting-row">
+      <span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(description)}</small></span>
+      <button type="button" class="shortcut-capture" data-shortcut-action="${id}"
+        data-capturing="${capturingShortcutAction === id}" aria-label="Change ${escapeHtml(label)} shortcut">
+        ${capturingShortcutAction === id ? 'Press a shortcut…' : escapeHtml(displayShortcut(shortcutBindings[id]))}
+      </button>
+    </div>`).join('');
+  $('shortcutReference').innerHTML = `
+    ${SHORTCUT_DEFINITIONS.map(([id, label]) => `<div><dt>${escapeHtml(label)}</dt><dd data-shortcut-reference="${id}">${shortcutKeysHtml(shortcutBindings[id])}</dd></div>`).join('')}
+    <div><dt>Inspect an equation</dt><dd>Click or focus an equation, then press <kbd>Enter</kbd></dd></div>`;
+  document.querySelectorAll('[data-shortcut-reference]').forEach((element) => {
+    const id = element.dataset.shortcutReference;
+    const definition = definitionById.get(id);
+    if (definition) element.setAttribute('aria-label', `${definition[1]}: ${displayShortcut(shortcutBindings[id])}`);
+  });
+  updateShortcutTooltips();
+}
+
+function updateShortcutTooltips() {
+  $('newTab').title = `New tab (${displayShortcut(shortcutBindings.newTab)})`;
+  $('back').title = `Back (${displayShortcut(shortcutBindings.back)})`;
+  $('fwd').title = `Forward (${displayShortcut(shortcutBindings.forward)})`;
+  $('search').querySelector('kbd').textContent = displayShortcut(shortcutBindings.search);
+  $('openShortcuts').title = `Keyboard shortcuts (${displayShortcut(shortcutBindings.showShortcuts)})`;
+}
+
+async function updateShortcut(id, shortcut) {
+  if (!isShortcutString(shortcut)) {
+    showNotice('Use a key combined with Ctrl, Alt, Shift, or Meta.');
+    return false;
+  }
+  const canonical = shortcut.replace('CommandOrControl', 'Ctrl');
+  const [canonicalModifiers, canonicalKey] = [
+    canonical.slice(0, canonical.lastIndexOf('+')),
+    canonical.slice(canonical.lastIndexOf('+') + 1),
+  ];
+  const conflict = SHORTCUT_DEFINITIONS.find(([other]) =>
+    other !== id && (() => {
+      const existing = shortcutBindings[other].replace('CommandOrControl', 'Ctrl');
+      const existingModifiers = existing.slice(0, existing.lastIndexOf('+'));
+      const existingKey = existing.slice(existing.lastIndexOf('+') + 1);
+      return existing === canonical
+        || (canonicalModifiers === existingModifiers
+          && ((canonicalKey === '1-9' && /^[1-9]$/.test(existingKey))
+            || (existingKey === '1-9' && /^[1-9]$/.test(canonicalKey))));
+    })()
+  );
+  if (conflict) {
+    showNotice(`That shortcut is already used for ${conflict[1]}.`);
+    return false;
+  }
+  if (id === 'globalSearch' && !(await window.api.setGlobalShortcut(shortcut))) {
+    showNotice(`${displayShortcut(shortcut)} could not be registered.`);
+    return false;
+  }
+  shortcutBindings = { ...shortcutBindings, [id]: shortcut };
+  saveShortcutBindings();
+  return true;
+}
+
+async function captureShortcut(event) {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const id = capturingShortcutAction;
+  if (event.key === 'Escape') {
+    capturingShortcutAction = null;
+    renderShortcutUi();
+    return;
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    await updateShortcut(id, DEFAULT_SHORTCUTS[id]);
+    capturingShortcutAction = null;
+    renderShortcutUi();
+    return;
+  }
+  const shortcut = shortcutFromEvent(event);
+  if (!shortcut) return;
+  if (await updateShortcut(id, shortcut)) capturingShortcutAction = null;
+  renderShortcutUi();
 }
 
 let shortcutFocus = null;
@@ -1532,6 +1765,7 @@ function toggleCurrentBookmark(tab = activeTab()) {
 
 function openAnnotationEditor(title, pane, annotation) {
   const colors = window.BetterWikiAnnotations.COLORS;
+  const paletteColors = highlightColors();
   const editing = Boolean(annotation.id);
   const articleTab = tabs.find((tab) => tab.id === +pane.dataset.paneTab);
   activeAnnotation = {
@@ -1545,7 +1779,7 @@ function openAnnotationEditor(title, pane, annotation) {
   $('annotationSection').textContent = `${editing ? 'Edit highlight in' : 'Highlight in'} ${annotation.section || 'Beginning'}`;
   $('annotationNote').value = annotation.note || '';
   $('deleteAnnotation').hidden = !editing;
-  $('annotationColors').innerHTML = colors.map(([name, hex, label]) =>
+  $('annotationColors').innerHTML = paletteColors.map(([name, hex, label]) =>
     `<button type="button" role="radio" data-annotation-color="${name}" aria-checked="${name === activeAnnotation.color}" aria-label="${label}" title="${label}" style="--highlight-color:${hex}"></button>`).join('');
   $('annotationDialog').showModal();
   $('annotationNote').focus();
@@ -1739,7 +1973,7 @@ function renderTabSearch() {
       const group = groupFor(tab);
       return `<button type="button" role="option" data-tab-search-id="${tab.id}">
         <span>${escapeHtml(tab.label)}</span>
-        ${group ? `<i style="--group-color:${group.color}"></i>` : ''}
+        ${group ? `<i style="--group-color:${group.swatch ? highlightHex(group.swatch) : group.color}"></i>` : ''}
       </button>`;
     }).join('')
     : '<p>No matching tabs</p>';
@@ -1846,6 +2080,14 @@ $('annotationDialog').addEventListener('close', () => {
   if (contents) renderAnnotationNavigation(contents);
 });
 $('tabGroupForm').addEventListener('submit', saveTabGroup);
+$('tabGroupColors').addEventListener('click', (event) => {
+  const color = event.target.closest('[data-group-color]');
+  if (!color) return;
+  pendingGroupColor = color.dataset.groupColor;
+  $('tabGroupColors').querySelectorAll('[data-group-color]').forEach((button) => {
+    button.setAttribute('aria-checked', String(button === color));
+  });
+});
 $('closeTabGroup').addEventListener('click', () => $('tabGroupDialog').close());
 $('cancelTabGroup').addEventListener('click', () => $('tabGroupDialog').close());
 $('tabGroupDialog').addEventListener('click', (event) => {
@@ -2129,6 +2371,10 @@ document.querySelectorAll('[data-taskbar-icon]').forEach((option) => {
 });
 $('accentColor').addEventListener('change', (e) => setAccent(e.target.value));
 $('interfaceDensity').addEventListener('change', (e) => setInterfaceDensity(e.target.value));
+$('highlightPaletteOptions').addEventListener('click', (event) => {
+  const option = event.target.closest('[data-highlight-palette]');
+  if (option) setHighlightPalette(option.dataset.highlightPalette);
+});
 document.querySelectorAll('[data-settings-tab]').forEach((button) => {
   button.addEventListener('click', () => selectSettingsTab(button.dataset.settingsTab));
 });
@@ -2159,59 +2405,32 @@ $('lineHeight').addEventListener('input', (e) => {
   setReadingPreference('--article-line-height', value, 'articleLineHeight');
   $('lineHeightValue').textContent = value.toFixed(2);
 });
-$('motion').addEventListener('change', (e) => {
-  motionEnabled = e.target.checked;
-  localStorage.setItem('motion', String(motionEnabled));
-  particles.enable(motionEnabled && Boolean(activeTab()) && (activeTab().idx < 0 || activeTab().history[activeTab().idx] === ''));
+$('shortcutSettings').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-shortcut-action]');
+  if (!button) return;
+  capturingShortcutAction = button.dataset.shortcutAction;
+  renderShortcutUi();
+  $('shortcutSettings').querySelector(`[data-shortcut-action="${capturingShortcutAction}"]`)?.focus();
 });
-reducedMotion.addEventListener('change', (event) => {
-  if (localStorage.getItem('motion') !== null) return;
-  motionEnabled = !event.matches;
-  $('motion').checked = motionEnabled;
-  syncPhysicsSettings();
-  particles.enable(motionEnabled && (activeTab()?.idx < 0 || activeTab()?.history[activeTab().idx] === ''));
+$('resetShortcuts').addEventListener('click', async () => {
+  const globalRegistered = await window.api.setGlobalShortcut(DEFAULT_SHORTCUTS.globalSearch);
+  if (!globalRegistered) {
+    showNotice('The default global shortcut could not be registered.');
+    return;
+  }
+  shortcutBindings = { ...DEFAULT_SHORTCUTS };
+  saveShortcutBindings();
+  capturingShortcutAction = null;
+  renderShortcutUi();
+  showNotice('Keyboard shortcuts reset.');
 });
-
-/* ---------------- Particle field (home background) ---------------- */
-const particles = (() => {
-  const c = $('particles');
-  const ctx = c.getContext('2d');
-  let pts = [], on = false, raf = 0, color = '110,168,255';
-  function size() { c.width = innerWidth; c.height = innerHeight; pts = Array.from({ length: 70 }, () => ({
-    x: Math.random() * c.width, y: Math.random() * c.height,
-    vx: (Math.random() - .5) * .4, vy: (Math.random() - .5) * .4 })); }
-  function recolor() {
-    const hex = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-    const m = /^#([0-9a-f]{6})$/i.exec(hex);
-    if (m) { const n = parseInt(m[1], 16); color = `${n >> 16},${(n >> 8) & 255},${n & 255}`; }
-  }
-  function frame() {
-    ctx.clearRect(0, 0, c.width, c.height);
-    for (const p of pts) {
-      p.x = (p.x + p.vx + c.width) % c.width; p.y = (p.y + p.vy + c.height) % c.height;
-      ctx.fillStyle = `rgba(${color},.8)`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, 6.3); ctx.fill();
-    }
-    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
-      const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
-      if (d < 140) { ctx.strokeStyle = `rgba(${color},${.25 * (1 - d / 140)})`; ctx.beginPath();
-        ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke(); }
-    }
-    raf = requestAnimationFrame(frame);
-  }
-  addEventListener('resize', size);
-  size();
-  return {
-    recolor,
-    enable(v) {
-      c.style.display = v ? 'block' : 'none';
-      if (v && !on) { on = true; recolor(); frame(); }
-      if (!v && on) { on = false; cancelAnimationFrame(raf); }
-    },
-  };
-})();
 
 /* ---------------- Shortcuts & wiring ---------------- */
 addEventListener('keydown', (e) => {
+  if (capturingShortcutAction) {
+    captureShortcut(e);
+    return;
+  }
   const mod = e.ctrlKey || e.metaKey;
   document.documentElement.classList.toggle('new-tab-modifier', mod);
   if (e.key === 'Escape' && $('equationDialog').open) { e.preventDefault(); closeEquation(); }
@@ -2221,24 +2440,25 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && $('shortcutsDialog').open) { e.preventDefault(); closeShortcuts(); }
   else if (e.key === 'Escape' && !$('findBar').hidden) { e.preventDefault(); closeFind(); }
   else if (e.key === 'Escape' && !$('settings').hidden) { e.preventDefault(); closeSettings(); }
-  else if (mod && (e.key === '.' || e.code === 'Period')) { e.preventDefault(); $('shortcutsDialog').open ? closeShortcuts() : openShortcuts(); }
-  else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); }
-  else if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); window.api.toggleSpotlight(); }
-  else if (mod && e.shiftKey && e.key.toLowerCase() === 'a') {
+  else if (shortcutMatches(e, shortcutBindings.showShortcuts)) { e.preventDefault(); $('shortcutsDialog').open ? closeShortcuts() : openShortcuts(); }
+  else if (shortcutMatches(e, shortcutBindings.find)) { e.preventDefault(); openFind(); }
+  else if (shortcutMatches(e, shortcutBindings.search)) { e.preventDefault(); window.api.toggleSpotlight(); }
+  else if (shortcutMatches(e, shortcutBindings.searchTabs)) {
     e.preventDefault();
     $('tabSearch').focus();
     $('tabSearch').select();
   }
-  else if (mod && e.key.toLowerCase() === 't') { e.preventDefault(); newTab(null); goHome(); }
-  else if (mod && e.key.toLowerCase() === 'w') { e.preventDefault(); closeTab(activeId); }
-  else if (mod && e.key === 'Tab') {
+  else if (shortcutMatches(e, shortcutBindings.newTab)) { e.preventDefault(); newTab(null); goHome(); }
+  else if (shortcutMatches(e, shortcutBindings.closeTab)) { e.preventDefault(); closeTab(activeId); }
+  else if (shortcutMatches(e, shortcutBindings.nextTab) || shortcutMatches(e, shortcutBindings.previousTab)) {
     e.preventDefault();
     const i = tabs.findIndex((t) => t.id === activeId);
-    activate_(tabs[(i + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length].id);
-  } else if (mod && /^[1-9]$/.test(e.key)) {
+    const direction = shortcutMatches(e, shortcutBindings.previousTab) ? tabs.length - 1 : 1;
+    activate_(tabs[(i + direction) % tabs.length].id);
+  } else if (shortcutMatches(e, shortcutBindings.tabNumber)) {
     const t = tabs[+e.key - 1]; if (t) { e.preventDefault(); activate_(t.id); }
-  } else if (e.altKey && e.key === 'ArrowLeft') goBack();
-  else if (e.altKey && e.key === 'ArrowRight') goFwd();
+  } else if (shortcutMatches(e, shortcutBindings.back)) { e.preventDefault(); goBack(); }
+  else if (shortcutMatches(e, shortcutBindings.forward)) { e.preventDefault(); goFwd(); }
 });
 addEventListener('keyup', (e) => {
   document.documentElement.classList.toggle('new-tab-modifier', e.ctrlKey || e.metaKey);
@@ -2264,13 +2484,20 @@ $('fontSize').value = savedFontSize;
 $('fontSizeValue').textContent = `${Math.round(savedFontSize * 100)}%`;
 $('lineHeight').value = savedLineHeight;
 $('lineHeightValue').textContent = savedLineHeight.toFixed(2);
-$('motion').checked = motionEnabled;
 setReadingPreference('--article-font-size', `${savedFontSize}rem`, 'articleFontSize');
 setReadingPreference('--article-line-height', savedLineHeight, 'articleLineHeight');
 setAccent(localStorage.getItem('accentColor') || 'theme');
+setHighlightPalette(localStorage.getItem('highlightPalette') || 'classic', false);
 setInterfaceDensity(localStorage.getItem('interfaceDensity') || 'comfortable');
 setTheme(localStorage.getItem('theme') || 'quantum');
 setTaskbarIcon(localStorage.getItem('taskbarIcon') || 'auto');
+renderShortcutUi();
+window.api.setGlobalShortcut(shortcutBindings.globalSearch).then((registered) => {
+  if (!registered) {
+    console.error(`Could not register global shortcut: ${shortcutBindings.globalSearch}`);
+    showNotice(`${displayShortcut(shortcutBindings.globalSearch)} is unavailable. Choose another global shortcut in Settings.`);
+  }
+});
 restoreSession();
 refreshOfflineTitles().then(() => {
   if (activeTab()?.html) {

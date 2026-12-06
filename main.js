@@ -14,11 +14,12 @@ if (process.env.BETTERWIKI_SMOKE_TEST === '1') {
   app.setPath('userData', path.join(app.getPath('temp'), `betterwiki-smoke-${process.pid}`));
 }
 
-const SHORTCUT = 'CommandOrControl+Shift+Space';
+const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
 let main = null;
 let spot = null;
 let pendingArticleRequest = null;
 const findRequests = new Map();
+let registeredGlobalShortcut = null;
 
 function flushPendingArticleRequest() {
   if (!main || main.webContents.isLoading() || !pendingArticleRequest) return;
@@ -135,7 +136,7 @@ function createMain() {
           linkBehavior: ${JSON.stringify(linkBehavior)},
           imagePreview: ${JSON.stringify(imagePreview)}
         })`);
-        const workspaceFeatures = await main.webContents.executeJavaScript(`(() => {
+        const workspaceFeatures = await main.webContents.executeJavaScript(`(async () => {
           const first = activeTab();
           first.history = ['Highlight test'];
           first.idx = 0;
@@ -178,6 +179,12 @@ function createMain() {
           const search = document.querySelector('#tabSearch');
           search.value = 'Second';
           search.dispatchEvent(new Event('input', { bubbles: true }));
+          document.querySelector('[data-shortcut-action="search"]').click();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', ctrlKey: true, bubbles: true, cancelable: true }));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          setTheme('glass');
+          const glassDropdownBackground = getComputedStyle(document.querySelector('#articleFont option:nth-child(2)')).backgroundColor;
+          setTheme('quantum');
           return {
             highlightSaved: Boolean(document.querySelector('[data-annotation-id]')),
             noteShown: document.querySelector('.contents-note')?.textContent.includes('Remember this'),
@@ -186,6 +193,10 @@ function createMain() {
             splitPanes: document.querySelectorAll('.article-pane').length,
             groupedTabs: document.querySelectorAll('.tab-grouped').length,
             searchMatches: document.querySelectorAll('[data-tab-search-id]').length,
+            shortcutCount: document.querySelectorAll('[data-shortcut-action]').length,
+            shortcutChanged: JSON.parse(localStorage.getItem('keyboardShortcuts')).search === 'Ctrl+L',
+            particleBackgroundRemoved: !document.querySelector('#particles'),
+            glassDropdownBackground,
           };
         })()`);
         if (
@@ -210,6 +221,10 @@ function createMain() {
           || workspaceFeatures.splitPanes !== 2
           || workspaceFeatures.groupedTabs < 2
           || workspaceFeatures.searchMatches !== 1
+          || workspaceFeatures.shortcutCount !== 12
+          || !workspaceFeatures.shortcutChanged
+          || !workspaceFeatures.particleBackgroundRemoved
+          || workspaceFeatures.glassDropdownBackground !== 'rgb(24, 21, 37)'
         ) {
           throw new Error(`Unexpected smoke-test state: ${JSON.stringify({ state, workspaceFeatures })}`);
         }
@@ -288,12 +303,37 @@ function revealMain() {
 }
 
 function registerGlobalShortcut() {
-  const registered = globalShortcut.register(SHORTCUT, toggleSpotlight);
+  const registered = globalShortcut.register(DEFAULT_SHORTCUT, toggleSpotlight);
   if (!registered) {
-    console.error(`Could not register global shortcut: ${SHORTCUT}`);
+    console.error(`Could not register global shortcut: ${DEFAULT_SHORTCUT}`);
     main?.webContents.once('did-finish-load', () => {
-      main?.webContents.send('shortcut-unavailable', SHORTCUT);
+      main?.webContents.send('shortcut-unavailable', DEFAULT_SHORTCUT);
     });
+    return;
+  }
+  registeredGlobalShortcut = DEFAULT_SHORTCUT;
+}
+
+function electronAccelerator(shortcut) {
+  if (typeof shortcut !== 'string' || shortcut.length > 40) return null;
+  const converted = shortcut.replaceAll('Ctrl', 'CommandOrControl');
+  return /^(?:CommandOrControl|Alt|Shift)(?:\+(?:CommandOrControl|Alt|Shift))*\+(?:F(?:[1-9]|1[0-2])|[A-Z0-9.,/;=\\-]|Tab|Space|Left|Right|Up|Down)$/i.test(converted)
+    ? converted
+    : null;
+}
+
+function updateGlobalShortcut(shortcut) {
+  const accelerator = electronAccelerator(shortcut);
+  if (!accelerator) return false;
+  if (accelerator === registeredGlobalShortcut) return true;
+  try {
+    if (!globalShortcut.register(accelerator, toggleSpotlight)) return false;
+    if (registeredGlobalShortcut) globalShortcut.unregister(registeredGlobalShortcut);
+    registeredGlobalShortcut = accelerator;
+    return true;
+  } catch (error) {
+    console.error(`Could not register global shortcut: ${accelerator}`, error);
+    return false;
   }
 }
 
@@ -369,6 +409,10 @@ ipcMain.handle('image:download', (event, url) => {
   if (!main || event.sender !== main.webContents || !isImageDownloadUrl(url)) return false;
   main.webContents.downloadURL(url);
   return true;
+});
+ipcMain.handle('shortcut:set-global', (event, shortcut) => {
+  if (!main || event.sender !== main.webContents) return false;
+  return updateGlobalShortcut(shortcut);
 });
 ipcMain.on('overlay-colors', (event, payload) => {
   if (main && event.sender === main.webContents && isOverlayRequest(payload) && process.platform === 'win32') {

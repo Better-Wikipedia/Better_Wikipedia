@@ -24,7 +24,7 @@ A thoughtfully improved, desktop-first Wikipedia reader designed by a physicist.
 - Copy equations as LaTeX, MathML, or plain text
 - Common physics-symbol context and keyboard-focusable equations
 - Responsive, scrollable tables and expandable Wikipedia series sections
-- Seven themes: Quantum, Solarized Dark, Solarized Light, Paper, Glass Dark, Glass Light, and Aurora
+- Seven themes: Quantum, solarised Dark, solarised Light, Paper, Glass Dark, Glass Light, and Aurora
 - Theme-aware logo and taskbar icon colors, with manual overrides when desired
 - Custom accent colors and comfortable or compact interface density
 - Adjustable article font, text size, and line spacing
@@ -132,6 +132,9 @@ npm run icon
 | `Enter` | Open the selected result |
 | `Ctrl+Enter` | Open the selected result in a new tab |
 | Ctrl-click or middle-click an article link | Open the link in a new tab |
+
+All app shortcuts can be changed in **Settings > Keyboard shortcuts**. The global
+Spotlight shortcut is registered system-wide and can be changed there too.
 
 ## Project Structure
 

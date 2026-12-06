@@ -1,6 +1,6 @@
 {
     "name": "betterwiki",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "A focused Wikipedia desktop reader for physicists and students",
     "main": "main.js",
     "keywords": [],
@@ -64,7 +64,7 @@
             "artifactName": "BetterWikipedia-Setup-${version}.${ext}"
         },
         "portable": {
-            "artifactName": "BetterWikipedia.exe"
+            "artifactName": "BetterWikipedia-${version}.exe"
         }
     }
 }

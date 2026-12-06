@@ -13,6 +13,39 @@
     ['indigo', '#6366f1', 'Indigo'],
     ['violet', '#a855f7', 'Violet'],
   ]);
+  const PALETTES = Object.freeze({
+    classic: Object.freeze({
+      name: 'Classic',
+      description: 'Clear, familiar highlighter colors',
+      colors: COLORS,
+    }),
+    soft: Object.freeze({
+      name: 'Soft',
+      description: 'Lighter, calmer pastel colors',
+      colors: Object.freeze([
+        ['red', '#fb7185', 'Rose'],
+        ['orange', '#fb923c', 'Tangerine'],
+        ['yellow', '#facc15', 'Lemon'],
+        ['green', '#4ade80', 'Mint'],
+        ['blue', '#60a5fa', 'Sky'],
+        ['indigo', '#818cf8', 'Periwinkle'],
+        ['violet', '#c084fc', 'Lavender'],
+      ]),
+    }),
+    vivid: Object.freeze({
+      name: 'Vivid',
+      description: 'Strong, saturated marker colors',
+      colors: Object.freeze([
+        ['red', '#dc2626', 'Crimson'],
+        ['orange', '#ea580c', 'Orange'],
+        ['yellow', '#ca8a04', 'Gold'],
+        ['green', '#16a34a', 'Green'],
+        ['blue', '#2563eb', 'Blue'],
+        ['indigo', '#4f46e5', 'Indigo'],
+        ['violet', '#9333ea', 'Purple'],
+      ]),
+    }),
+  });
 
   function cleanTitle(value) {
     return String(value || '').trim().slice(0, 512);
@@ -200,6 +233,7 @@
 
   return {
     COLORS,
+    PALETTES,
     STORAGE_KEY,
     applyAnnotations,
     createAnnotationStore,

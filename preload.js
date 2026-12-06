@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   stopFind: () => ipcRenderer.send('find:stop'),
   setOverlay: (color, symbolColor) => ipcRenderer.send('overlay-colors', { color, symbolColor }),
   setTaskbarIcon: (icon) => ipcRenderer.send('taskbar-icon', icon),
+  setGlobalShortcut: (shortcut) => ipcRenderer.invoke('shortcut:set-global', shortcut),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
   onOpenArticle: (cb) => ipcRenderer.on('open-article', (_e, p) => cb(p)),
   onSpotlightReset: (cb) => ipcRenderer.on('spotlight:reset', () => cb()),
