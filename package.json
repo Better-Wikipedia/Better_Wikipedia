@@ -1,0 +1,57 @@
+{
+    "name": "betterwiki",
+    "version": "1.0.0",
+    "description": "A focused Wikipedia desktop reader for physicists and students",
+    "main": "main.js",
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "type": "commonjs",
+    "devDependencies": {
+        "@tailwindcss/cli": "^4.3.5",
+        "electron": "^45.6.1",
+        "electron-builder": "^26.18.0",
+        "jsdom": "^31.0.1",
+        "sharp": "^0.35.6",
+        "tailwindcss": "^4.3.5"
+    },
+    "scripts": {
+        "css": "tailwindcss -i src/input.css -o src/tw.css --minify",
+        "icon": "node tools/make-icon.js",
+        "start": "npm run css && electron .",
+        "test": "node --test tests/*.test.js && node tests/electron-smoke.js",
+        "dist": "npm run icon && npm run css && electron-builder --win"
+    },
+    "build": {
+        "appId": "com.betterwiki.app",
+        "productName": "Better Wikipedia",
+        "files": [
+            "main.js",
+            "preload.js",
+            "ipc-policy.js",
+            "src/**/*",
+            "build/icon*.png",
+            "!src/input.css"
+        ],
+        "directories": {
+            "output": "dist"
+        },
+        "win": {
+            "icon": "build/icon.png",
+            "target": [
+                "nsis",
+                "portable"
+            ]
+        },
+        "nsis": {
+            "oneClick": false,
+            "allowToChangeInstallationDirectory": true,
+            "createDesktopShortcut": true,
+            "createStartMenuShortcut": true,
+            "artifactName": "BetterWikipedia-Setup-${version}.${ext}"
+        },
+        "portable": {
+            "artifactName": "BetterWikipedia.exe"
+        }
+    }
+}

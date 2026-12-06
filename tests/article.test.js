@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { JSDOM } = require('jsdom');
+const {
+  equationData,
+  mathToLatex,
+  plainTextHtml,
+  sanitizeArticleHtml,
+} = require('../src/article');
+
+const { document } = new JSDOM('<!doctype html>').window;
+
+test('sanitizes executable markup and unsafe URLs', () => {
+  const input = `
+    <p onclick="alert(1)" class="safe">Text</p>
+    <script>alert(1)</script>
+    <iframe src="https://evil.example"></iframe>
+    <a href="javascript:alert(1)">Unsafe</a>
+    <img src="https://attacker.example/pixel.png" onerror="alert(1)" />
+  `;
+
+  const output = sanitizeArticleHtml(input, document);
+  const root = document.createElement('div');
+  root.innerHTML = output;
+
+  assert.equal(root.querySelector('script, iframe, [onclick], [onerror]'), null);
+  assert.equal(root.querySelector('a').hasAttribute('href'), false);
+  assert.equal(root.querySelector('img').hasAttribute('src'), false);
+  assert.equal(root.querySelector('p').getAttribute('class'), 'safe');
+});
+
+test('preserves article links, Wikimedia images, and math markup', () => {
+  const output = sanitizeArticleHtml(`
+    <a href="/wiki/Quantum_mechanics">Quantum</a>
+    <img src="//upload.wikimedia.org/wikipedia/commons/example.svg" />
+    <img src="https://en.wikipedia.org/api/rest_v1/media/math/render/svg/example" />
+    <math><mrow><mi>E</mi><mo>=</mo><mrow><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow></mrow></math>
+  `, document);
+  const root = document.createElement('div');
+  root.innerHTML = output;
+
+  assert.equal(root.querySelector('a').getAttribute('href'), '/wiki/Quantum_mechanics');
+  assert.equal(
+    root.querySelector('img').getAttribute('src'),
+    'https://upload.wikimedia.org/wikipedia/commons/example.svg',
+  );
+  assert.equal(
+    root.querySelectorAll('img')[1].getAttribute('src'),
+    'https://en.wikipedia.org/api/rest_v1/media/math/render/svg/example',
+  );
+  assert.equal(root.querySelectorAll('math mrow, math mi, math mo, math mn, math msup').length, 8);
+});
+
+test('extracts a safe plain-text title', () => {
+  assert.equal(plainTextHtml('<b>Schrödinger</b> equation <script>bad()</script>', document), 'Schrödinger equation');
+});
+
+test('converts common MathML structures to LaTeX', () => {
+  const root = document.createElement('div');
+  root.innerHTML = `
+    <math>
+      <mrow>
+        <mi>ℏ</mi><msup><mi>c</mi><mn>2</mn></msup>
+        <mo>=</mo><mfrac><mi>E</mi><msub><mi>m</mi><mn>0</mn></msub></mfrac>
+      </mrow>
+    </math>
+  `;
+  const latex = mathToLatex(root.querySelector('math'));
+  assert.match(latex, /\\hbar/);
+  assert.match(latex, /\{c\}\^\{2\}/);
+  assert.match(latex, /\\frac\{E\}\{\{m\}_\{0\}\}/);
+  assert.match(latex, /=/);
+});
+
+test('prefers embedded TeX annotations and extracts copy formats', () => {
+  const root = document.createElement('div');
+  root.innerHTML = `
+    <math class="mwe-math-element">
+      <semantics><mrow><mi>ψ</mi><mo>=</mo><mn>1</mn></mrow>
+        <annotation encoding="application/x-tex">\\psi = 1</annotation>
+      </semantics>
+    </math>
+  `;
+  const data = equationData(root.querySelector('math'));
+  assert.equal(data.latex, '\\psi = 1');
+  assert.equal(data.plainText, 'ψ=1');
+  assert.match(data.mathml, /application\/x-tex/);
+});

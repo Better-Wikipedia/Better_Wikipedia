@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src 'self' https: data:; connect-src https://*.wikipedia.org; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Better Wikipedia Search</title>
+  <link rel="stylesheet" href="tw.css" />
+  <style>
+    html, body { background: transparent !important; }
+  </style>
+</head>
+<body class="h-screen overflow-hidden font-sans text-white select-none">
+  <div class="h-full flex flex-col bg-gradient-to-br from-white/20 via-white/10 to-indigo-300/10 border border-white/25 rounded-2xl backdrop-blur-xl shadow-2xl">
+    <div class="flex items-center gap-3 px-5 h-16 border-b border-white/15">
+      <img src="taskbar-mark-white.svg" alt="" class="spotlight-brand-mark" />
+      <input id="q" autofocus autocomplete="off" spellcheck="false" placeholder="Search Better Wikipedia" aria-label="Search Wikipedia articles"
+        class="flex-1 bg-transparent outline-none text-xl placeholder:text-white/45" />
+      <kbd class="text-[11px] px-1.5 py-0.5 rounded border border-white/25 text-white/60">Esc</kbd>
+    </div>
+    <ul id="results" role="listbox" aria-label="Article search results" class="flex-1 overflow-y-auto p-2"></ul>
+    <div class="px-5 h-9 flex items-center justify-between text-xs text-white/55 border-t border-white/15">
+      <span>↑↓ navigate · Enter open · Ctrl+Enter new tab</span>
+      <span id="status"></span>
+    </div>
+  </div>
+  <script src="physics.js"></script>
+  <script src="search.js"></script>
+  <script src="spotlight.js"></script>
+</body>
+</html>

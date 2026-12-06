@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Better Wikipedia</title>
+  <desc id="desc">Two blue circles, one nested inside the other</desc>
+  <circle cx="256" cy="256" r="148" fill="none" stroke="#3973ff" stroke-width="34"/>
+  <circle cx="256" cy="256" r="72" fill="none" stroke="#173fd0" stroke-width="28"/>
+</svg>

@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en" data-theme="quantum">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src 'self' https: data:; connect-src https://*.wikipedia.org; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Better Wikipedia</title>
+  <link rel="stylesheet" href="tw.css" />
+</head>
+<body class="h-screen overflow-hidden font-sans select-none flex flex-col">
+  <!-- Title bar with tabs -->
+  <header class="drag glass-surface flex items-end h-10 shrink-0 bg-panel border-b border-line pl-2" style="padding-right:150px">
+    <div id="tabs" role="tablist" aria-label="Open articles" class="flex items-end gap-1 min-w-0 flex-1 overflow-hidden h-full pt-1.5"></div>
+    <div class="tab-search-wrap no-drag">
+      <input id="tabSearch" type="search" placeholder="Search tabs" autocomplete="off" aria-label="Search open tabs" />
+      <div id="tabSearchResults" class="tab-search-results" role="listbox" aria-label="Matching tabs" hidden></div>
+    </div>
+    <button id="newTab" type="button" title="New tab (Ctrl+T)" aria-label="New tab" class="no-drag mb-1 ml-1 size-7 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg leading-none">+</button>
+  </header>
+
+  <!-- Toolbar -->
+  <div class="glass-surface flex items-center gap-1 h-11 px-3 shrink-0 bg-panel border-b border-line">
+    <button id="back" type="button" title="Back (Alt+←)" aria-label="Go back" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg disabled:opacity-30">←</button>
+    <button id="fwd" type="button" title="Forward (Alt+→)" aria-label="Go forward" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg disabled:opacity-30">→</button>
+    <button id="home" type="button" title="Home" aria-label="Go home" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg">⌂</button>
+    <button id="search" type="button" aria-label="Open search" class="flex-1 mx-2 h-8 px-3 rounded-lg bg-panel2/60 border border-line text-left text-sm text-muted hover:text-fg flex items-center justify-between">
+      <span id="crumb" class="truncate">Search Better Wikipedia…</span>
+      <kbd class="text-[11px] px-1.5 py-0.5 rounded border border-line">Ctrl K</kbd>
+    </button>
+    <button id="openShortcuts" title="Keyboard shortcuts (Ctrl+.)" aria-label="Show keyboard shortcuts" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">⌨</button>
+    <div id="equationNavigation" class="equation-navigation" hidden aria-label="Equation navigation">
+      <button id="previousEquation" type="button" title="Previous equation" aria-label="Previous equation">↑</button>
+      <span id="equationStatus"></span>
+      <button id="nextEquation" type="button" title="Next equation" aria-label="Next equation">↓</button>
+    </div>
+    <button id="openSettings" title="Settings" aria-label="Open settings" aria-controls="settings" aria-expanded="false" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">⚙</button>
+    <button id="openLibrary" title="Library" aria-label="Open library" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">★</button>
+    <button id="openStats" title="Reading stats" aria-label="Open reading stats" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">◔</button>
+  </div>
+
+  <section id="findBar" class="find-bar glass-surface" role="search" aria-label="Find in page" hidden>
+    <input id="findInput" type="search" placeholder="Find in page" autocomplete="off" aria-label="Find in page" />
+    <span id="findStatus" class="find-status" aria-live="polite"></span>
+    <button id="findPrevious" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match">↑</button>
+    <button id="findNext" type="button" title="Next match (Enter)" aria-label="Next match">↓</button>
+    <button id="closeFind" type="button" title="Close (Esc)" aria-label="Close find in page">×</button>
+  </section>
+
+  <dialog id="shortcutsDialog" class="shortcuts-dialog" aria-labelledby="shortcutsTitle">
+    <div class="shortcuts-header">
+      <div>
+        <h1 id="shortcutsTitle">Keyboard shortcuts</h1>
+        <p>Move around Better Wikipedia faster.</p>
+      </div>
+      <button id="closeShortcuts" type="button" class="settings-close" aria-label="Close keyboard shortcuts">×</button>
+    </div>
+    <dl class="shortcuts-list">
+      <div><dt>Search Better Wikipedia</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></dd></div>
+      <div><dt>Open Spotlight</dt><dd><kbd>Ctrl</kbd><kbd>K</kbd></dd></div>
+      <div><dt>Search open tabs</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></dd></div>
+      <div><dt>Find in page</dt><dd><kbd>Ctrl</kbd><kbd>F</kbd></dd></div>
+      <div><dt>Show shortcuts</dt><dd><kbd>Ctrl</kbd><kbd>.</kbd></dd></div>
+      <div><dt>Inspect an equation</dt><dd>Click or focus an equation, then press <kbd>Enter</kbd></dd></div>
+      <div><dt>New tab</dt><dd><kbd>Ctrl</kbd><kbd>T</kbd></dd></div>
+      <div><dt>Close tab</dt><dd><kbd>Ctrl</kbd><kbd>W</kbd></dd></div>
+      <div><dt>Next / previous tab</dt><dd><kbd>Ctrl</kbd><kbd>Tab</kbd> / <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Tab</kbd></dd></div>
+      <div><dt>Go to tab 1–9</dt><dd><kbd>Ctrl</kbd><kbd>1–9</kbd></dd></div>
+      <div><dt>Back / forward</dt><dd><kbd>Alt</kbd><kbd>←</kbd> / <kbd>Alt</kbd><kbd>→</kbd></dd></div>
+    </dl>
+  </dialog>
+
+  <dialog id="equationDialog" class="shortcuts-dialog equation-dialog" aria-labelledby="equationTitle">
+    <div class="shortcuts-header">
+      <div>
+        <h1 id="equationTitle">Equation</h1>
+        <p id="equationNumber">Inspect and copy this expression.</p>
+      </div>
+      <button id="closeEquation" type="button" class="settings-close" aria-label="Close equation inspector">×</button>
+    </div>
+    <div class="p-6">
+      <div id="equationPreview" class="equation-preview"></div>
+      <div class="equation-actions">
+        <button id="equationDialogPrevious" type="button" class="equation-action">← Previous</button>
+        <button id="equationDialogNext" type="button" class="equation-action">Next →</button>
+        <button type="button" class="equation-action" data-copy-equation="latex">Copy LaTeX</button>
+        <button type="button" class="equation-action" data-copy-equation="mathml">Copy MathML</button>
+        <button type="button" class="equation-action" data-copy-equation="plainText">Copy plain text</button>
+      </div>
+      <textarea id="equationSource" class="equation-source" readonly aria-label="Selected equation LaTeX"></textarea>
+      <div id="symbolContext" class="symbol-context" aria-live="polite"></div>
+    </div>
+  </dialog>
+
+  <dialog id="imageDialog" class="shortcuts-dialog image-dialog" aria-labelledby="imagePreviewCaption">
+    <div class="image-preview-header">
+      <p id="imagePreviewCaption"></p>
+      <button id="closeImagePreview" type="button" class="settings-close" aria-label="Close image preview">×</button>
+    </div>
+    <div class="image-preview-stage">
+      <img id="imagePreview" alt="" />
+    </div>
+    <div class="image-preview-footer">
+      <button id="downloadImage" type="button" class="primary-action">Download</button>
+    </div>
+  </dialog>
+
+  <dialog id="citationDialog" class="shortcuts-dialog equation-dialog" aria-labelledby="citationTitle">
+    <div class="shortcuts-header">
+      <div><h1 id="citationTitle">Cite this article</h1><p id="citationArticle"></p></div>
+      <button id="closeCitation" type="button" class="settings-close" aria-label="Close citation dialog">×</button>
+    </div>
+    <div class="p-6">
+      <textarea id="citationText" class="equation-source" readonly aria-label="Citation text"></textarea>
+      <div class="equation-actions">
+        <button type="button" class="equation-action" data-citation-format="plainText">Plain text</button>
+        <button type="button" class="equation-action" data-citation-format="markdown">Markdown</button>
+        <button type="button" class="equation-action" data-citation-format="bibtex">BibTeX</button>
+        <button id="copyCitation" type="button" class="primary-action">Copy citation</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="libraryDialog" class="shortcuts-dialog library-dialog" aria-labelledby="libraryTitle">
+    <div class="shortcuts-header">
+      <div><h1 id="libraryTitle">Research library</h1><p>Your bookmarks, highlight notes, collections, and offline articles.</p></div>
+      <button id="closeLibrary" type="button" class="settings-close" aria-label="Close library">×</button>
+    </div>
+    <div class="library-body">
+      <nav class="library-tabs" aria-label="Library sections">
+        <button type="button" data-library-tab="bookmarks" aria-selected="true">Bookmarks</button>
+        <button type="button" data-library-tab="notes">Notes</button>
+        <button type="button" data-library-tab="collections">Collections</button>
+        <button type="button" data-library-tab="offline">Offline</button>
+      </nav>
+      <div id="libraryContent" class="library-content"></div>
+    </div>
+  </dialog>
+
+  <dialog id="statsDialog" class="shortcuts-dialog stats-dialog" aria-labelledby="statsTitle">
+    <div class="shortcuts-header">
+      <div><h1 id="statsTitle">Your Wikipedia story</h1><p>A private look at what you explored on this device.</p></div>
+      <button id="closeStats" type="button" class="settings-close" aria-label="Close reading stats">×</button>
+    </div>
+    <div id="statsContent" class="stats-content"></div>
+  </dialog>
+
+  <section id="settings" class="settings-page flex-1 overflow-y-auto" hidden>
+    <div class="max-w-3xl mx-auto px-8 py-10">
+      <div class="flex items-start justify-between gap-6 mb-10">
+        <div>
+          <h1 class="text-3xl font-bold tracking-tight">Settings</h1>
+          <p class="text-muted mt-1">Make Better Wikipedia feel comfortable for you.</p>
+        </div>
+        <button id="closeSettings" class="settings-close" title="Close settings" aria-label="Close settings">×</button>
+      </div>
+
+      <nav class="settings-tabs" aria-label="Settings sections">
+        <button type="button" data-settings-tab="appearance" aria-selected="true">Appearance</button>
+        <button type="button" data-settings-tab="reading" aria-selected="false">Reading</button>
+        <button type="button" data-settings-tab="physics" aria-selected="false">Physics &amp; maths</button>
+        <button type="button" data-settings-tab="effects" aria-selected="false">Effects</button>
+      </nav>
+
+      <section class="settings-section settings-panel" data-settings-panel="appearance">
+        <h2>Appearance</h2>
+        <p>Choose the color theme used throughout the app.</p>
+        <div class="theme-grid" role="radiogroup" aria-label="Theme">
+          <button class="theme-option" data-theme-option="quantum" role="radio">
+            <span class="theme-swatch swatch-quantum"></span><span><strong>Quantum</strong><small>Cool, focused dark</small></span>
+          </button>
+          <button class="theme-option" data-theme-option="solarized-dark" role="radio">
+            <span class="theme-swatch swatch-solarized-dark"></span><span><strong>Solarized Dark</strong><small>Low-contrast dark</small></span>
+          </button>
+          <button class="theme-option" data-theme-option="solarized-light" role="radio">
+            <span class="theme-swatch swatch-solarized-light"></span><span><strong>Solarized Light</strong><small>Warm, gentle light</small></span>
+          </button>
+          <button class="theme-option" data-theme-option="paper" role="radio">
+            <span class="theme-swatch swatch-paper"></span><span><strong>Paper</strong><small>Simple and bright</small></span>
+          </button>
+          <button class="theme-option" data-theme-option="glass" role="radio">
+            <span class="theme-swatch swatch-glass"></span><span><strong>Glass Dark</strong><small>Translucent at night</small></span>
+          </button>
+          <button class="theme-option" data-theme-option="glass-light" role="radio">
+            <span class="theme-swatch swatch-glass-light"></span><span><strong>Glass Light</strong><small>Airy, translucent light</small></span>
+          </button>
+          <button class="theme-option" data-theme-option="aurora" role="radio">
+            <span class="theme-swatch swatch-aurora"></span><span><strong>Aurora</strong><small>Rich atmospheric color</small></span>
+          </button>
+        </div>
+        <div class="settings-controls taskbar-icon-settings">
+          <div class="setting-row">
+            <span><strong>Taskbar icon</strong><small>Choose the ring mark shown in the Windows taskbar</small></span>
+            <div class="icon-picker" role="radiogroup" aria-label="Taskbar icon">
+              <button type="button" class="icon-option" data-taskbar-icon="auto" role="radio">
+                <span class="taskbar-icon-preview icon-preview-auto"><i></i></span>
+                Automatic
+              </button>
+              <button type="button" class="icon-option" data-taskbar-icon="blue" role="radio">
+                <span class="taskbar-icon-preview icon-preview-blue"><i></i></span>
+                Blue
+              </button>
+              <button type="button" class="icon-option" data-taskbar-icon="white" role="radio">
+                <span class="taskbar-icon-preview icon-preview-white"><i></i></span>
+                White
+              </button>
+            </div>
+          </div>
+          <label class="setting-row" for="accentColor">
+            <span><strong>Accent color</strong><small>Links, selections, and interactive highlights</small></span>
+            <select id="accentColor" class="settings-select">
+              <option value="theme">Theme default</option>
+              <option value="blue">Blue</option>
+              <option value="violet">Violet</option>
+              <option value="teal">Teal</option>
+              <option value="rose">Rose</option>
+            </select>
+          </label>
+          <label class="setting-row" for="interfaceDensity">
+            <span><strong>Interface density</strong><small>Spacing in navigation and settings</small></span>
+            <select id="interfaceDensity" class="settings-select">
+              <option value="comfortable">Comfortable</option>
+              <option value="compact">Compact</option>
+            </select>
+          </label>
+        </div>
+        <p class="settings-hint">Automatic uses a white logo with dark themes and a blue logo with light themes.</p>
+      </section>
+
+      <section class="settings-section settings-panel" data-settings-panel="reading" hidden>
+        <h2>Reading</h2>
+        <p>Adjust articles without affecting tabs or navigation.</p>
+        <div class="settings-controls">
+          <label class="setting-row" for="articleFont">
+            <span><strong>Font</strong><small>Article body typeface</small></span>
+            <select id="articleFont" class="settings-select">
+              <option value="classic">Classic serif</option>
+              <option value="georgia">Georgia</option>
+              <option value="palatino">Palatino</option>
+              <option value="sans">Modern sans</option>
+              <option value="mono">Monospace</option>
+            </select>
+          </label>
+          <label class="setting-row" for="fontSize">
+            <span><strong>Text size</strong><small>Article body text</small></span>
+            <span class="setting-input"><input id="fontSize" type="range" min="0.9" max="1.3" step="0.05" /><output id="fontSizeValue"></output></span>
+          </label>
+          <label class="setting-row" for="lineHeight">
+            <span><strong>Line spacing</strong><small>Space between article lines</small></span>
+            <span class="setting-input"><input id="lineHeight" type="range" min="1.5" max="2.1" step="0.05" /><output id="lineHeightValue"></output></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section settings-panel" data-settings-panel="physics" hidden>
+        <h2>Physics &amp; maths</h2>
+        <p>Keep the specialist tools you use and turn off the rest for a more general Wikipedia experience.</p>
+        <div class="settings-controls">
+          <label class="setting-row" for="physicsHomeDiscovery">
+            <span><strong>Physics home recommendations</strong><small>Show physics learning paths and topic cards on the home page</small></span>
+            <input id="physicsHomeDiscovery" type="checkbox" class="settings-checkbox" data-physics-preference="homeDiscovery" />
+          </label>
+          <label class="setting-row" for="physicsSearchRanking">
+            <span><strong>Physics search ranking</strong><small>Prioritize physics matches and show Physics labels in search</small></span>
+            <input id="physicsSearchRanking" type="checkbox" class="settings-checkbox" data-physics-preference="searchRanking" />
+          </label>
+          <label class="setting-row" for="physicsConceptMaps">
+            <span><strong>Concept maps</strong><small>Show physics prerequisites and related concepts above articles</small></span>
+            <input id="physicsConceptMaps" type="checkbox" class="settings-checkbox" data-physics-preference="conceptMaps" />
+          </label>
+          <label class="setting-row" for="equationTools">
+            <span><strong>Equation tools</strong><small>Enable equation navigation, inspection, and copying LaTeX or MathML</small></span>
+            <input id="equationTools" type="checkbox" class="settings-checkbox" data-physics-preference="equationTools" />
+          </label>
+          <label class="setting-row" for="physicsSymbolHints">
+            <span><strong>Physics symbol hints</strong><small>Add common-meaning tooltips to mathematical identifiers</small></span>
+            <input id="physicsSymbolHints" type="checkbox" class="settings-checkbox" data-physics-preference="symbolHints" />
+          </label>
+        </div>
+        <p class="settings-hint">Changes are saved automatically and affect article tools and the Spotlight search.</p>
+      </section>
+
+      <section class="settings-section settings-panel" data-settings-panel="effects" hidden>
+        <h2>Effects</h2>
+        <label class="setting-row" for="motion">
+          <span><strong>Particle background</strong><small>Animated constellation on the home page</small></span>
+          <input id="motion" type="checkbox" class="settings-checkbox" />
+        </label>
+      </section>
+    </div>
+  </section>
+
+  <main id="scroll" class="flex-1 overflow-y-auto select-text relative">
+    <canvas id="particles" class="fixed inset-0 z-0 pointer-events-none opacity-60"></canvas>
+    <div id="view" class="relative z-10"></div>
+  </main>
+
+  <div id="linkPreview" class="link-preview" role="tooltip" hidden>
+    <span id="linkPreviewKind" class="link-preview-kind"></span>
+    <strong id="linkPreviewTitle"></strong>
+    <span id="linkPreviewHint"></span>
+  </div>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <dialog id="annotationDialog" class="shortcuts-dialog annotation-dialog" aria-labelledby="annotationTitle">
+    <div class="shortcuts-header">
+      <div><h1 id="annotationTitle">Highlight selection</h1><p id="annotationSection">Add a color and an optional note.</p></div>
+      <button id="closeAnnotation" type="button" class="settings-close" aria-label="Close highlight editor">×</button>
+    </div>
+    <div class="p-6">
+      <blockquote id="annotationQuote" class="annotation-quote"></blockquote>
+      <div id="annotationColors" class="annotation-colors" role="radiogroup" aria-label="Highlight color"></div>
+      <textarea id="annotationNote" class="note-text annotation-note" maxlength="20000" placeholder="Add a note to this highlight…"></textarea>
+      <div class="dialog-actions">
+        <button id="deleteAnnotation" type="button" class="equation-action">Delete</button>
+        <button id="saveAnnotation" type="button" class="primary-action">Save highlight</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="tabGroupDialog" class="shortcuts-dialog tab-group-dialog" aria-labelledby="tabGroupTitle">
+    <form id="tabGroupForm">
+      <div class="shortcuts-header">
+        <div><h1 id="tabGroupTitle">Create tab group</h1><p>Choose a name and color for these tabs.</p></div>
+        <button id="closeTabGroup" type="button" class="settings-close" aria-label="Close tab group editor">×</button>
+      </div>
+      <div class="tab-group-fields">
+        <label for="tabGroupName"><span>Group name</span><input id="tabGroupName" maxlength="60" required autocomplete="off" placeholder="Research project" /></label>
+        <label for="tabGroupColor"><span>Group color</span><input id="tabGroupColor" type="color" value="#3b82f6" /></label>
+        <div class="dialog-actions">
+          <button id="cancelTabGroup" type="button" class="equation-action">Cancel</button>
+          <button id="saveTabGroup" type="submit" class="primary-action">Create group</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+  <div id="tabMenu" class="context-menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-tab-menu-action="side">Open side by side</button>
+    <button type="button" role="menuitem" data-tab-menu-action="group">Create group with adjacent tab</button>
+    <button type="button" role="menuitem" data-tab-menu-action="edit-group">Edit group name or color</button>
+    <button type="button" role="menuitem" data-tab-menu-action="unsplit">Remove from split view</button>
+    <button type="button" role="menuitem" data-tab-menu-action="ungroup">Remove from group</button>
+    <button type="button" role="menuitem" data-tab-menu-action="close">Close tab</button>
+  </div>
+  <script src="storage.js"></script>
+  <script src="annotations.js"></script>
+  <script src="stats.js"></script>
+  <script src="physics.js"></script>
+  <script src="article.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
