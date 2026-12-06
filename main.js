@@ -7,6 +7,7 @@ const {
   isOverlayRequest,
   isTaskbarIcon,
   normalizeArticleRequest,
+  normalizeProtocolArticleRequest,
 } = require('./ipc-policy');
 
 if (process.env.BETTERWIKI_SMOKE_TEST === '1') {
@@ -16,7 +17,39 @@ if (process.env.BETTERWIKI_SMOKE_TEST === '1') {
 const SHORTCUT = 'CommandOrControl+Shift+Space';
 let main = null;
 let spot = null;
+let pendingArticleRequest = null;
 const findRequests = new Map();
+
+function flushPendingArticleRequest() {
+  if (!main || main.webContents.isLoading() || !pendingArticleRequest) return;
+  const request = pendingArticleRequest;
+  pendingArticleRequest = null;
+  main.webContents.send('open-article', request);
+}
+
+function openProtocolUrl(value) {
+  const request = normalizeProtocolArticleRequest(value);
+  if (!request) return false;
+  pendingArticleRequest = request;
+  revealMain();
+  flushPendingArticleRequest();
+  return true;
+}
+
+function openProtocolUrlFromArgs(args) {
+  const protocolUrl = args.find((argument) => argument.startsWith('betterwiki:'));
+  return protocolUrl ? openProtocolUrl(protocolUrl) : false;
+}
+
+function registerProtocolHandler() {
+  if (process.env.BETTERWIKI_SMOKE_TEST === '1') return;
+  const args = app.isPackaged
+    ? []
+    : [process.execPath, path.resolve(process.argv[1] || '.')];
+  if (!app.setAsDefaultProtocolClient('betterwiki', ...args)) {
+    console.error('Could not register the betterwiki:// URL protocol.');
+  }
+}
 
 function createMain() {
   main = new BrowserWindow({
@@ -35,6 +68,7 @@ function createMain() {
     },
   });
   main.setMenuBarVisibility(false);
+  main.webContents.on('did-finish-load', flushPendingArticleRequest);
   main.loadFile(path.join(__dirname, 'src', 'index.html'));
   if (process.env.BETTERWIKI_SMOKE_TEST === '1') {
     main.webContents.once('did-finish-load', async () => {
@@ -267,11 +301,19 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', revealMain);
+  registerProtocolHandler();
+  app.on('second-instance', (_event, commandLine) => {
+    if (!openProtocolUrlFromArgs(commandLine)) revealMain();
+  });
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openProtocolUrl(url);
+  });
   app.whenReady().then(() => {
     createMain();
     createSpotlight();
     registerGlobalShortcut();
+    openProtocolUrlFromArgs(process.argv);
   });
 }
 

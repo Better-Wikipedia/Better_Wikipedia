@@ -7,6 +7,7 @@ const {
   isOverlayRequest,
   isTaskbarIcon,
   normalizeArticleRequest,
+  normalizeProtocolArticleRequest,
 } = require('../ipc-policy');
 
 test('normalizes spotlight article requests', () => {
@@ -16,6 +17,35 @@ test('normalizes spotlight article requests', () => {
   );
   assert.equal(normalizeArticleRequest({ title: '   ' }), null);
   assert.equal(normalizeArticleRequest({ title: 42 }), null);
+});
+
+test('normalizes extension protocol URLs into article requests', () => {
+  assert.deepEqual(
+    normalizeProtocolArticleRequest(
+      'betterwiki://open?url=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FQuantum_mechanics%23History',
+    ),
+    { title: 'Quantum mechanics', newTab: false },
+  );
+  assert.deepEqual(
+    normalizeProtocolArticleRequest(
+      'betterwiki://open?url=https%3A%2F%2Fen.wikipedia.org%2Fw%2Findex.php%3Ftitle%3DQuantum_mechanics',
+    ),
+    { title: 'Quantum mechanics', newTab: false },
+  );
+  assert.deepEqual(
+    normalizeProtocolArticleRequest(
+      'betterwiki://open?url=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FQuantum_mechanics&newTab=1',
+    ),
+    { title: 'Quantum mechanics', newTab: true },
+  );
+  assert.equal(
+    normalizeProtocolArticleRequest('betterwiki://open?url=https%3A%2F%2Ffr.wikipedia.org%2Fwiki%2FPhysique'),
+    null,
+  );
+  assert.equal(
+    normalizeProtocolArticleRequest('betterwiki://open?url=file%3A%2F%2F%2Fsecret'),
+    null,
+  );
 });
 
 test('accepts only web URLs and bounded find requests', () => {

@@ -44,8 +44,9 @@ A thoughtfully improved, desktop-first Wikipedia reader designed by a physicist.
 - Cancellable article requests and retryable article-loading errors
 - Validated Electron IPC, a restricted preload bridge, sandboxed renderer processes, and sanitized image/link handling
 - Single-instance application behavior
+- Opens English Wikipedia article links from the Better Wikipedia browser extension
 - External links opened in the system browser
-- Windows NSIS installer and portable executable packaging
+- Windows MSIX, NSIS installer, and portable executable packaging
 
 ## Screenshots
 ### A simpler interface with useful features built in
@@ -72,7 +73,7 @@ npm start
 
 ## Build
 
-Create the Windows installer and portable executable:
+Create the Windows MSIX package, installer, and portable executable:
 
 ```powershell
 npm run dist
@@ -82,10 +83,17 @@ Artifacts are written to `dist\`:
 
 ```text
 BetterWikipedia.exe                    Portable application
+BetterWikipedia-1.0.0-x64.msix         MSIX package
 BetterWikipedia-Setup-1.0.0.exe        NSIS installer
 ```
 
 The generated setup version follows the version in `package.json`.
+
+The MSIX is unsigned when no Windows code-signing certificate is configured, which is suitable for producing a Store submission package. Its manifest uses the Microsoft Store package identity `IanCullinane.BetterWikipedia`, publisher ID `CN=34848D5A-652E-4B16-B1BC-0E1905D57BEF`, and `Ian Cullinane` as the publisher display name. It targets Windows 10 build 17763 or later. For direct installation, sign it with a certificate whose subject matches the configured publisher ID. If the package reservation changes in Partner Center, update `build.appx.identityName`, `build.appx.publisher`, and `build.appx.publisherDisplayName` with the exact assigned values before building. Electron apps require the `runFullTrust` capability, which Microsoft Store partners may need to request approval for.
+
+The app registers the `betterwiki://` URL protocol so the Better Wikipedia browser extension can open English Wikipedia articles in the desktop reader.
+
+See [PRIVACY_POLICY.md](PRIVACY_POLICY.md) for the privacy policy based on the application's current data handling.
 
 ## Test
 

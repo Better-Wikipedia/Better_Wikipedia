@@ -1,0 +1,5 @@
+<uap:Extension xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" Category="windows.protocol">
+  <uap:Protocol Name="betterwiki">
+    <uap:DisplayName>Better Wikipedia</uap:DisplayName>
+  </uap:Protocol>
+</uap:Extension>

@@ -1,6 +1,6 @@
 {
     "name": "betterwiki",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "A focused Wikipedia desktop reader for physicists and students",
     "main": "main.js",
     "keywords": [],
@@ -40,8 +40,21 @@
             "icon": "build/icon.png",
             "target": [
                 "nsis",
-                "portable"
+                "portable",
+                "appx"
             ]
+        },
+        "appx": {
+            "applicationId": "BetterWikipedia",
+            "artifactName": "BetterWikipedia-${version}-${arch}.msix",
+            "backgroundColor": "#0b0f1a",
+            "displayName": "Better Wikipedia",
+            "identityName": "IanCullinane.BetterWikipedia",
+            "minVersion": "10.0.17763.0",
+            "maxVersionTested": "10.0.22621.0",
+            "publisher": "CN=34848D5A-652E-4B16-B1BC-0E1905D57BEF",
+            "publisherDisplayName": "Ian Cullinane",
+            "customExtensionsPath": "build/appx-extensions.xml"
         },
         "nsis": {
             "oneClick": false,
