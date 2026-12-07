@@ -35,6 +35,12 @@
     </div>
     <button id="openSettings" title="Settings" aria-label="Open settings" aria-controls="settings" aria-expanded="false" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">⚙</button>
     <button id="openLibrary" title="Library" aria-label="Open library" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">★</button>
+    <button id="openNotes" title="Notes" aria-label="Open notes" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg">
+      <svg class="toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M6.5 3.5h10A2.5 2.5 0 0 1 19 6v14.5H6.5A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/>
+        <path d="M8 3.5v17M11 8h5M11 12h5M4 17.5h4"/>
+      </svg>
+    </button>
     <button id="openStats" title="Reading stats" aria-label="Open reading stats" class="size-8 rounded-md text-muted hover:bg-panel2 hover:text-fg text-lg">◔</button>
   </div>
 
@@ -88,8 +94,10 @@
     </div>
     <div class="image-preview-stage">
       <img id="imagePreview" alt="" />
+      <span id="imagePreviewResolution" class="image-preview-resolution" aria-live="polite">Loading resolution…</span>
     </div>
     <div class="image-preview-footer">
+      <button id="annotateImage" type="button" class="equation-action">Add note</button>
       <button id="downloadImage" type="button" class="primary-action">Download</button>
     </div>
   </dialog>
@@ -112,18 +120,46 @@
 
   <dialog id="libraryDialog" class="shortcuts-dialog library-dialog" aria-labelledby="libraryTitle">
     <div class="shortcuts-header">
-      <div><h1 id="libraryTitle">Research library</h1><p>Your bookmarks, highlight notes, collections, and offline articles.</p></div>
+      <div><h1 id="libraryTitle">Research library</h1><p>Your bookmarks, collections, and offline articles.</p></div>
       <button id="closeLibrary" type="button" class="settings-close" aria-label="Close library">×</button>
     </div>
     <div class="library-body">
       <nav class="library-tabs" aria-label="Library sections">
         <button type="button" data-library-tab="bookmarks" aria-selected="true">Bookmarks</button>
-        <button type="button" data-library-tab="notes">Notes</button>
         <button type="button" data-library-tab="collections">Collections</button>
         <button type="button" data-library-tab="offline">Offline</button>
       </nav>
       <div id="libraryContent" class="library-content"></div>
     </div>
+  </dialog>
+
+  <dialog id="notesDialog" class="shortcuts-dialog notes-dialog" aria-labelledby="notesTitle">
+    <div class="shortcuts-header">
+      <div class="notes-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M6.5 3.5h10A2.5 2.5 0 0 1 19 6v14.5H6.5A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/>
+          <path d="M8 3.5v17M11 8h5M11 12h5M4 17.5h4"/>
+        </svg>
+        <span><h1 id="notesTitle">Notes</h1><p>Your highlights, kept in article and document order.</p></span>
+      </div>
+      <button id="closeNotes" type="button" class="settings-close" aria-label="Close notes">×</button>
+    </div>
+    <div class="notes-toolbar">
+      <label class="notes-search">
+        <span aria-hidden="true">⌕</span>
+        <input id="notesSearch" type="search" placeholder="Search notes, quotes, articles, or categories" autocomplete="off" aria-label="Search notes" />
+      </label>
+      <label class="notes-sort">
+        <span>Sort</span>
+        <select id="notesSort" aria-label="Sort notes">
+          <option value="position">Article order</option>
+          <option value="newest">Recently edited</option>
+          <option value="oldest">Oldest first</option>
+          <option value="color">Highlight color</option>
+        </select>
+      </label>
+    </div>
+    <div id="notesContent" class="notes-content"></div>
   </dialog>
 
   <dialog id="statsDialog" class="shortcuts-dialog stats-dialog" aria-labelledby="statsTitle">
@@ -243,6 +279,10 @@
             <span><strong>Line spacing</strong><small>Space between article lines</small></span>
             <span class="setting-input"><input id="lineHeight" type="range" min="1.5" max="2.1" step="0.05" /><output id="lineHeightValue"></output></span>
           </label>
+          <label class="setting-row" for="linkPreviews">
+            <span><strong>Link previews</strong><small>Show link details after a short hover, including article images</small></span>
+            <input id="linkPreviews" type="checkbox" class="settings-checkbox" />
+          </label>
         </div>
       </section>
 
@@ -289,6 +329,7 @@
   </main>
 
   <div id="linkPreview" class="link-preview" role="tooltip" hidden>
+    <img id="linkPreviewImage" class="link-preview-image" alt="" hidden />
     <span id="linkPreviewKind" class="link-preview-kind"></span>
     <strong id="linkPreviewTitle"></strong>
     <span id="linkPreviewHint"></span>

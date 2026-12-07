@@ -1,6 +1,6 @@
 {
     "name": "betterwiki",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "A focused Wikipedia desktop reader for physicists and students",
     "main": "main.js",
     "keywords": [],

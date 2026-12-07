@@ -52,13 +52,20 @@
   }
 
   function cleanAnnotation(annotation) {
-    if (!annotation || !Number.isFinite(annotation.start) || !Number.isFinite(annotation.end)) return null;
-    const start = Math.max(0, Math.floor(annotation.start));
-    const end = Math.max(start, Math.floor(annotation.end));
-    if (end <= start) return null;
+    if (!annotation) return null;
+    const kind = annotation.kind === 'image' ? 'image' : 'text';
+    const start = Number.isFinite(annotation.start) ? Math.max(0, Math.floor(annotation.start)) : 0;
+    const end = Number.isFinite(annotation.end) ? Math.max(start, Math.floor(annotation.end)) : start;
+    if (kind === 'text' && end <= start) return null;
+    const imageIndex = Number.isInteger(annotation.imageIndex) && annotation.imageIndex >= 0
+      ? annotation.imageIndex
+      : null;
+    const imageSrc = String(annotation.imageSrc || '').trim().slice(0, 4096);
+    if (kind === 'image' && (imageIndex === null || !imageSrc)) return null;
     const color = COLORS.some(([name]) => name === annotation.color) ? annotation.color : 'yellow';
     return {
       id: String(annotation.id || `annotation-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+      kind,
       start,
       end,
       quote: String(annotation.quote || '').slice(0, 1000),
@@ -70,6 +77,7 @@
         : [],
       createdAt: Number(annotation.createdAt) || Date.now(),
       updatedAt: Number(annotation.updatedAt) || Number(annotation.createdAt) || Date.now(),
+      ...(kind === 'image' ? { imageIndex, imageSrc } : {}),
     };
   }
 
@@ -163,6 +171,7 @@
     );
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
+    const wrappedEquations = new Set();
     let position = 0;
     for (const node of nodes) {
       const nodeStart = position;
@@ -171,6 +180,16 @@
       const start = Math.max(annotation.start, nodeStart) - nodeStart;
       const end = Math.min(annotation.end, nodeEnd) - nodeStart;
       if (end <= start || !node.isConnected) continue;
+      const equation = node.parentElement?.closest('math');
+      if (equation && root.contains(equation)) {
+        if (wrappedEquations.has(equation)) continue;
+        wrappedEquations.add(equation);
+        const mark = createHighlight(root, annotation);
+        mark.dataset.annotationEquation = 'true';
+        equation.parentNode.insertBefore(mark, equation);
+        mark.append(equation);
+        continue;
+      }
       const selected = node.nodeValue.length === end
         ? (start ? node.splitText(start) : node)
         : (() => {
@@ -179,23 +198,50 @@
           return middle;
         })();
       if (!selected.nodeValue) continue;
-      const mark = root.ownerDocument.createElement('mark');
-      mark.className = `article-highlight highlight-${annotation.color}`;
-      mark.dataset.annotationId = annotation.id;
-      mark.dataset.annotationColor = annotation.color;
-      mark.title = annotation.note || annotation.quote;
-      mark.tabIndex = 0;
+      const mark = createHighlight(root, annotation);
       selected.parentNode.insertBefore(mark, selected);
       mark.append(selected);
     }
   }
 
+  function createHighlight(root, annotation) {
+    const mark = root.ownerDocument.createElement('mark');
+    mark.className = `article-highlight highlight-${annotation.color}`;
+    mark.dataset.annotationId = annotation.id;
+    mark.dataset.annotationColor = annotation.color;
+    mark.title = annotation.note || annotation.quote;
+    mark.tabIndex = 0;
+    return mark;
+  }
+
   function applyAnnotations(root, annotations) {
     root.querySelectorAll('mark[data-annotation-id]').forEach((mark) => mark.replaceWith(...mark.childNodes));
+    root.querySelectorAll('img[data-image-annotation]').forEach((image) => {
+      image.removeAttribute('data-image-annotation');
+      image.removeAttribute('data-annotation-id');
+      image.removeAttribute('data-annotation-color');
+      image.classList.remove('image-annotation', 'highlight-red', 'highlight-orange', 'highlight-yellow',
+        'highlight-green', 'highlight-blue', 'highlight-indigo', 'highlight-violet');
+      image.removeAttribute('title');
+    });
     root.normalize();
+    const previewImages = [...root.querySelectorAll('img[data-image-preview]')];
     [...annotations]
       .sort((a, b) => a.end - b.end)
-      .forEach((annotation) => wrapTextOffsets(root, annotation));
+      .forEach((annotation) => {
+        if (annotation.kind !== 'image') {
+          wrapTextOffsets(root, annotation);
+          return;
+        }
+        const image = previewImages[annotation.imageIndex];
+        if (!image || image.getAttribute('src') !== annotation.imageSrc) return;
+        image.classList.add('image-annotation', `highlight-${annotation.color}`);
+        image.dataset.imageAnnotation = 'true';
+        image.dataset.annotationId = annotation.id;
+        image.dataset.annotationColor = annotation.color;
+        image.title = annotation.note || annotation.quote || 'Image note';
+        image.tabIndex = 0;
+      });
   }
 
   function noteCategory(title, annotation) {
@@ -210,25 +256,68 @@
     ) || 'Uncategorized';
   }
 
-  function groupAnnotationNotes(snapshot) {
-    const groups = new Map();
+  function groupAnnotationNotes(snapshot, options = {}) {
+    const query = String(options.query || '').trim().toLocaleLowerCase('en');
+    const sort = ['position', 'newest', 'oldest', 'color'].includes(options.sort)
+      ? options.sort
+      : 'position';
+    const colorOrder = new Map(COLORS.map(([color], index) => [color, index]));
+    const notes = [];
     Object.entries(snapshot).forEach(([title, annotations]) => {
       annotations.filter((annotation) => annotation.note).forEach((annotation) => {
         const category = noteCategory(title, annotation);
-        const notes = groups.get(category) || [];
-        notes.push({ ...annotation, title, category });
-        groups.set(category, notes);
+        const item = { ...annotation, title, category };
+        const searchable = [item.note, item.quote, title, category, item.section]
+          .join(' ')
+          .toLocaleLowerCase('en');
+        if (!query || searchable.includes(query)) notes.push(item);
       });
     });
-    return [...groups.entries()]
+
+    const noteComparator = {
+      position: (a, b) => a.start - b.start || a.createdAt - b.createdAt,
+      newest: (a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt,
+      oldest: (a, b) => a.createdAt - b.createdAt || a.updatedAt - b.updatedAt,
+      color: (a, b) =>
+        (colorOrder.get(a.color) ?? COLORS.length) - (colorOrder.get(b.color) ?? COLORS.length)
+        || a.start - b.start,
+    }[sort];
+    const categories = new Map();
+    notes.forEach((note) => {
+      const files = categories.get(note.category) || new Map();
+      const fileNotes = files.get(note.title) || [];
+      fileNotes.push(note);
+      files.set(note.title, fileNotes);
+      categories.set(note.category, files);
+    });
+
+    return [...categories.entries()]
       .sort(([a], [b]) => {
         if (a === 'Physics' || b === 'Physics') return a === b ? 0 : a === 'Physics' ? -1 : 1;
         return a.localeCompare(b, 'en', { sensitivity: 'base' });
       })
-      .map(([category, notes]) => ({
-        category,
-        notes: notes.sort((a, b) => b.createdAt - a.createdAt || b.updatedAt - a.updatedAt),
-      }));
+      .map(([category, filesByTitle]) => {
+        const files = [...filesByTitle.entries()].map(([title, fileNotes]) => ({
+          title,
+          notes: fileNotes.sort(noteComparator),
+        }));
+        files.sort((a, b) => {
+          if (sort === 'newest') {
+            return Math.max(...b.notes.map((note) => note.updatedAt))
+              - Math.max(...a.notes.map((note) => note.updatedAt));
+          }
+          if (sort === 'oldest') {
+            return Math.min(...a.notes.map((note) => note.createdAt))
+              - Math.min(...b.notes.map((note) => note.createdAt));
+          }
+          return a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });
+        });
+        return {
+          category,
+          count: files.reduce((total, file) => total + file.notes.length, 0),
+          files,
+        };
+      });
   }
 
   return {

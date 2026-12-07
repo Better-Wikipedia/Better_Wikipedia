@@ -63,26 +63,114 @@ test('creates a stable text-offset descriptor and restores highlighted ranges', 
   assert.equal(article.querySelector('mark').title, 'Remember');
 });
 
-test('groups library notes by category and sorts physics before other categories', () => {
+test('highlights MathML equations as one intact element', () => {
+  const dom = new JSDOM(
+    '<article><p>Use <math><mfrac><mi>x</mi><mn>2</mn></mfrac><mo>+</mo><mi>y</mi></math> here.</p></article>',
+  );
+  const article = dom.window.document.querySelector('article');
+  const math = article.querySelector('math');
+  const equationStart = article.textContent.indexOf('x');
+
+  applyAnnotations(article, [{
+    id: 'equation-1',
+    start: equationStart,
+    end: equationStart + math.textContent.length,
+    color: 'blue',
+    note: 'Derivation',
+    quote: math.textContent,
+  }]);
+
+  assert.equal(math.querySelector('mark'), null);
+  assert.equal(math.parentElement.localName, 'mark');
+  assert.equal(math.parentElement.dataset.annotationId, 'equation-1');
+  assert.equal(math.parentElement.dataset.annotationEquation, 'true');
+  assert.equal(article.querySelectorAll('[data-annotation-id="equation-1"]').length, 1);
+});
+
+test('keeps equation structure intact in mixed highlights', () => {
+  const dom = new JSDOM(
+    '<article><p>Before <math><mi>x</mi><mo>+</mo><mi>y</mi></math> after</p></article>',
+  );
+  const article = dom.window.document.querySelector('article');
+  const start = article.textContent.indexOf('Before');
+
+  applyAnnotations(article, [{
+    id: 'mixed-1',
+    start,
+    end: article.textContent.length,
+    color: 'yellow',
+    quote: article.textContent,
+  }]);
+
+  assert.equal(article.querySelector('math mark'), null);
+  assert.equal(article.querySelector('math').parentElement.dataset.annotationEquation, 'true');
+  assert.equal(article.querySelectorAll('[data-annotation-id="mixed-1"]').length, 3);
+});
+
+test('persists and restores image notes on article images', () => {
+  const dom = new JSDOM(
+    '<article><p>Before</p><img data-image-preview src="https://upload.wikimedia.org/example.png"></article>',
+  );
+  const storage = memoryStorage();
+  const annotations = createAnnotationStore(storage);
+  annotations.save('Example image', {
+    id: 'image-1',
+    kind: 'image',
+    imageIndex: 0,
+    imageSrc: 'https://upload.wikimedia.org/example.png',
+    start: 6,
+    end: 7,
+    quote: 'Example image',
+    note: 'Inspect this detail.',
+    color: 'violet',
+    section: 'Beginning',
+  });
+
+  const saved = createAnnotationStore(storage).snapshot('Example image');
+  assert.equal(saved[0].kind, 'image');
+  assert.equal(saved[0].imageIndex, 0);
+  applyAnnotations(dom.window.document.querySelector('article'), saved);
+  const image = dom.window.document.querySelector('img');
+  assert.equal(image.dataset.annotationId, 'image-1');
+  assert.equal(image.dataset.annotationColor, 'violet');
+  assert.equal(image.classList.contains('image-annotation'), true);
+});
+
+test('groups notes by category and article in document order', () => {
   const groups = groupAnnotationNotes({
     'History of time': [{
-      id: 'history', note: 'Older history note', categories: ['History'],
+      id: 'history', start: 10, note: 'Older history note', categories: ['History'],
       createdAt: 100, updatedAt: 100,
     }],
     'Quantum mechanics': [{
-      id: 'quantum', note: 'Physics note', categories: ['Quantum mechanics'],
+      id: 'quantum', start: 80, note: 'Physics note', categories: ['Quantum mechanics'],
       createdAt: 200, updatedAt: 200,
     }],
     'Entropy': [{
-      id: 'entropy-old', note: 'Older physics note', categories: ['Thermodynamics'],
+      id: 'entropy-old', start: 30, note: 'Older physics note', categories: ['Thermodynamics'],
       createdAt: 150, updatedAt: 150,
     }, {
-      id: 'entropy-new', note: 'Newer physics note', categories: ['Thermodynamics'],
+      id: 'entropy-new', start: 60, note: 'Newer physics note', categories: ['Thermodynamics'],
       createdAt: 300, updatedAt: 300,
     }],
   });
 
   assert.deepEqual(groups.map((group) => group.category), ['Physics', 'History']);
-  assert.deepEqual(groups[0].notes.map((note) => note.id), ['entropy-new', 'quantum', 'entropy-old']);
-  assert.equal(groups[0].notes[0].title, 'Entropy');
+  assert.deepEqual(groups[0].files.map((file) => file.title), ['Entropy', 'Quantum mechanics']);
+  assert.deepEqual(groups[0].files[0].notes.map((note) => note.id), ['entropy-old', 'entropy-new']);
+  assert.equal(groups[0].count, 3);
+});
+
+test('searches and sorts grouped notes without mixing article files', () => {
+  const snapshot = {
+    'The Starry Night': [
+      { id: 'second', start: 70, note: 'Brushwork', quote: 'swirling sky', color: 'blue', createdAt: 20, updatedAt: 90 },
+      { id: 'first', start: 15, note: 'Color', quote: 'yellow moon', color: 'yellow', createdAt: 30, updatedAt: 50 },
+    ],
+  };
+  const searched = groupAnnotationNotes(snapshot, { query: 'moon', sort: 'newest' });
+  assert.equal(searched[0].files[0].notes.length, 1);
+  assert.equal(searched[0].files[0].title, 'The Starry Night');
+  assert.equal(groupAnnotationNotes(snapshot, { sort: 'newest' })[0].files[0].notes[0].id, 'second');
+  assert.equal(groupAnnotationNotes(snapshot, { sort: 'position' })[0].files[0].notes[0].id, 'first');
 });

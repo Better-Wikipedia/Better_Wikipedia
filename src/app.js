@@ -56,6 +56,7 @@ let pendingGroupColor = 'blue';
 let tabGroups = [];
 let activeAnnotation = null;
 let highlightPaletteName = 'classic';
+let notesSort = 'position';
 
 function highlightColors() {
   return window.BetterWikiAnnotations.PALETTES[highlightPaletteName]?.colors
@@ -288,12 +289,70 @@ function openArticleTarget(title, inNewTab = false, sourceTab = activeTab()) {
 
 let hoveredLink = null;
 let focusedLink = null;
-function updateLinkPreview() {
-  const link = hoveredLink || focusedLink;
+let linkPreviewTimer = 0;
+let linkPreviewController = null;
+let linkPreviewSequence = 0;
+let scheduledPreviewLink = null;
+let linkPreviewsEnabled = true;
+const linkPreviewImageCache = new Map();
+
+function clearLinkPreviewImage() {
+  const image = $('linkPreviewImage');
+  image.hidden = true;
+  image.removeAttribute('src');
+}
+
+function hideLinkPreview() {
+  linkPreviewSequence += 1;
+  clearTimeout(linkPreviewTimer);
+  linkPreviewTimer = 0;
+  linkPreviewController?.abort();
+  linkPreviewController = null;
+  scheduledPreviewLink = null;
   const preview = $('linkPreview');
-  const href = link?.getAttribute('href') || '';
-  if (!link || !href) {
-    preview.hidden = true;
+  preview.classList.remove('is-visible');
+  preview.hidden = true;
+  clearLinkPreviewImage();
+}
+
+async function loadLinkPreviewImage(title, sequence) {
+  const image = $('linkPreviewImage');
+  const cached = linkPreviewImageCache.get(title);
+  if (cached !== undefined) {
+    if (sequence === linkPreviewSequence && cached) {
+      image.src = cached;
+      image.hidden = false;
+    }
+    return;
+  }
+
+  const controller = new AbortController();
+  linkPreviewController = controller;
+  try {
+    const url = `${API}?action=query&format=json&formatversion=2&origin=*&prop=pageimages&pithumbsize=600&titles=${encodeURIComponent(title)}`;
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Wikipedia returned HTTP ${response.status}`);
+    const thumbnail = window.BetterWikiArticle.wikipediaThumbnailUrl(await response.json());
+    linkPreviewImageCache.set(title, thumbnail);
+    if (sequence === linkPreviewSequence && thumbnail) {
+      image.src = thumbnail;
+      image.hidden = false;
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      console.warn(`Could not load preview image for ${title}:`, error);
+      linkPreviewImageCache.set(title, null);
+    }
+  } finally {
+    if (linkPreviewController === controller) linkPreviewController = null;
+  }
+}
+
+function showLinkPreview(link, sequence) {
+  if (!link.isConnected || sequence !== linkPreviewSequence) return;
+  const href = link.getAttribute('href') || '';
+  if (!href) {
+    hideLinkPreview();
     return;
   }
 
@@ -313,7 +372,40 @@ function updateLinkPreview() {
     $('linkPreviewTitle').textContent = href;
     $('linkPreviewHint').textContent = 'Opens in your default browser';
   }
+  const preview = $('linkPreview');
   preview.hidden = false;
+  clearLinkPreviewImage();
+  requestAnimationFrame(() => {
+    if (sequence === linkPreviewSequence && scheduledPreviewLink === link) {
+      preview.classList.add('is-visible');
+    }
+  });
+  if (articleTitle) loadLinkPreviewImage(articleTitle, sequence);
+}
+
+function updateLinkPreview() {
+  const link = hoveredLink || focusedLink;
+  if (!linkPreviewsEnabled || !link || !link.getAttribute('href')) {
+    hideLinkPreview();
+    return;
+  }
+  if (scheduledPreviewLink === link) return;
+
+  hideLinkPreview();
+  scheduledPreviewLink = link;
+  const sequence = linkPreviewSequence;
+  linkPreviewTimer = setTimeout(() => {
+    linkPreviewTimer = 0;
+    showLinkPreview(link, sequence);
+  }, 500);
+}
+
+function setLinkPreviewsEnabled(enabled) {
+  linkPreviewsEnabled = enabled !== false;
+  localStorage.setItem('linkPreviews', linkPreviewsEnabled ? 'true' : 'false');
+  $('linkPreviews').checked = linkPreviewsEnabled;
+  if (linkPreviewsEnabled) updateLinkPreview();
+  else hideLinkPreview();
 }
 
 view.addEventListener('mouseover', (e) => {
@@ -867,6 +959,36 @@ let imagePreviewFocus = null;
 let imagePreviewUrl = '';
 let imagePreviewDrag = null;
 
+function fitImagePreviewToSource() {
+  const dialog = $('imageDialog');
+  const image = $('imagePreview');
+  if (!dialog.open || !image.naturalWidth || !image.naturalHeight) return;
+  const header = dialog.querySelector('.image-preview-header');
+  const stage = dialog.querySelector('.image-preview-stage');
+  const footer = dialog.querySelector('.image-preview-footer');
+  const stageStyle = getComputedStyle(stage);
+  const dialogStyle = getComputedStyle(dialog);
+  const ratio = image.naturalWidth / image.naturalHeight;
+  const horizontalPadding = parseFloat(stageStyle.paddingLeft) + parseFloat(stageStyle.paddingRight);
+  const verticalPadding = parseFloat(stageStyle.paddingTop) + parseFloat(stageStyle.paddingBottom);
+  const borders = parseFloat(dialogStyle.borderTopWidth) + parseFloat(dialogStyle.borderBottomWidth);
+  const fixedHeight = header.offsetHeight + footer.offsetHeight + verticalPadding + borders;
+  const viewportWidth = Math.max(240, window.innerWidth - 32);
+  const viewportHeight = Math.max(180, window.innerHeight - 32);
+  const maxWidth = Math.max(
+    240,
+    Math.min(viewportWidth, horizontalPadding + Math.max(120, viewportHeight - fixedHeight) * ratio),
+  );
+  dialog.style.maxWidth = `${maxWidth}px`;
+  dialog.style.minWidth = `${Math.min(448, maxWidth)}px`;
+  if (dialog.dataset.imageAspect !== String(ratio)) {
+    dialog.style.width = `${Math.min(viewportWidth, 1440, maxWidth)}px`;
+    dialog.dataset.imageAspect = String(ratio);
+  } else if (dialog.getBoundingClientRect().width > maxWidth) {
+    dialog.style.width = `${maxWidth}px`;
+  }
+}
+
 function originalImageUrl(source) {
   try {
     const url = new URL(source);
@@ -901,6 +1023,45 @@ function setupImagePreviews() {
     image.setAttribute('role', 'button');
     image.setAttribute('aria-label', `Open image preview: ${image.alt || 'Wikipedia image'}`);
   });
+  view.querySelectorAll('.article').forEach((article) => {
+    article.querySelectorAll('img[data-image-preview]').forEach((image, imageIndex) => {
+      image.dataset.imagePreviewIndex = String(imageIndex);
+    });
+  });
+}
+
+function imageAnnotationDescriptor(image) {
+  const pane = image.closest('[data-pane-tab][data-article-title]');
+  const article = pane?.querySelector('.article');
+  if (!pane || !article) return null;
+  const images = [...article.querySelectorAll('img[data-image-preview]')];
+  const imageIndex = images.indexOf(image);
+  if (imageIndex < 0) return null;
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  range.setEndBefore(image);
+  const start = range.toString().length;
+  const NodeType = document.defaultView.Node;
+  let section = 'Beginning';
+  for (const heading of article.querySelectorAll('h2, h3, h4')) {
+    if (heading.compareDocumentPosition(image) & NodeType.DOCUMENT_POSITION_FOLLOWING) {
+      section = heading.textContent.replace(/\s+/g, ' ').trim() || section;
+    } else {
+      break;
+    }
+  }
+  const quote = imageCaption(image);
+  const existing = annotationStore.snapshot(pane.dataset.articleTitle).find((annotation) =>
+    annotation.kind === 'image' && annotation.imageIndex === imageIndex);
+  return existing || {
+    kind: 'image',
+    imageIndex,
+    imageSrc: image.getAttribute('src'),
+    start,
+    end: start + 1,
+    quote,
+    section,
+  };
 }
 
 function openImagePreview(image) {
@@ -911,6 +1072,8 @@ function openImagePreview(image) {
   imagePreviewUrl = thumbnailUrl;
   $('imagePreview').alt = image.alt || 'Wikipedia image';
   $('imagePreviewCaption').textContent = imageCaption(image);
+  $('imagePreviewResolution').textContent = 'Loading resolution…';
+  $('annotateImage').textContent = image.dataset.annotationId ? 'Edit note' : 'Add note';
   $('downloadImage').disabled = false;
   $('imagePreview').src = thumbnailUrl;
   if (fullSizeUrl && fullSizeUrl !== thumbnailUrl) {
@@ -930,13 +1093,25 @@ function closeImagePreview() {
   if ($('imageDialog').open) $('imageDialog').close();
 }
 
+function editImagePreviewNote() {
+  const image = imagePreviewFocus;
+  const pane = image?.closest('[data-pane-tab][data-article-title]');
+  const annotation = imageAnnotationDescriptor(image);
+  if (!pane || !annotation) return;
+  closeImagePreview();
+  openAnnotationEditor(pane.dataset.articleTitle, pane, annotation);
+}
+
 function moveImagePreview(event) {
   if (!imagePreviewDrag || event.pointerId !== imagePreviewDrag.pointerId) return;
   const dialog = $('imageDialog');
+  const bounds = dialog.getBoundingClientRect();
+  const maxLeft = Math.max(0, window.innerWidth - bounds.width);
+  const maxTop = Math.max(0, window.innerHeight - bounds.height);
   const nextLeft = imagePreviewDrag.left + event.clientX - imagePreviewDrag.x;
   const nextTop = imagePreviewDrag.top + event.clientY - imagePreviewDrag.y;
-  dialog.style.left = `${Math.min(Math.max(0, nextLeft), window.innerWidth - dialog.offsetWidth)}px`;
-  dialog.style.top = `${Math.min(Math.max(0, nextTop), window.innerHeight - dialog.offsetHeight)}px`;
+  dialog.style.left = `${Math.min(Math.max(0, nextLeft), maxLeft)}px`;
+  dialog.style.top = `${Math.min(Math.max(0, nextTop), maxTop)}px`;
 }
 
 function finishImagePreviewDrag(event) {
@@ -947,7 +1122,18 @@ function finishImagePreviewDrag(event) {
 
 function resetImagePreview() {
   imagePreviewDrag = null;
+  const dialog = $('imageDialog');
+  dialog.style.removeProperty('position');
+  dialog.style.removeProperty('inset');
+  dialog.style.removeProperty('margin');
+  dialog.style.removeProperty('left');
+  dialog.style.removeProperty('top');
+  dialog.style.removeProperty('width');
+  dialog.style.removeProperty('min-width');
+  dialog.style.removeProperty('max-width');
+  delete dialog.dataset.imageAspect;
   $('imagePreview').removeAttribute('src');
+  $('imagePreviewResolution').textContent = '';
   imagePreviewUrl = '';
   imagePreviewFocus?.focus();
   imagePreviewFocus = null;
@@ -1186,9 +1372,12 @@ function renderAnnotationNavigation(contents) {
 }
 
 function jumpToAnnotation(id) {
-  const mark = view.querySelector(`[data-annotation-id="${CSS.escape(id)}"]`);
-  mark?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center' });
-  mark?.focus({ preventScroll: true });
+  const target = view.querySelector(`[data-annotation-id="${CSS.escape(id)}"]`);
+  if (!target) return false;
+  target.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center' });
+  target.focus({ preventScroll: true });
+  if (target.matches('img[data-image-preview]')) openImagePreview(target);
+  return true;
 }
 
 function updateContents() {
@@ -1464,6 +1653,7 @@ function setInterfaceDensity(name) {
 function openSettings() {
   saveScroll();
   stopReadingSession();
+  hideLinkPreview();
   $('settings').hidden = false;
   $('scroll').hidden = true;
   $('openSettings').setAttribute('aria-expanded', 'true');
@@ -1776,7 +1966,8 @@ function openAnnotationEditor(title, pane, annotation) {
     color: colors.some(([color]) => color === annotation.color) ? annotation.color : 'yellow',
   };
   $('annotationQuote').textContent = annotation.quote || '';
-  $('annotationSection').textContent = `${editing ? 'Edit highlight in' : 'Highlight in'} ${annotation.section || 'Beginning'}`;
+  const itemName = annotation.kind === 'image' ? 'image note' : 'highlight';
+  $('annotationSection').textContent = `${editing ? 'Edit' : 'Add'} ${itemName} in ${annotation.section || 'Beginning'}`;
   $('annotationNote').value = annotation.note || '';
   $('deleteAnnotation').hidden = !editing;
   $('annotationColors').innerHTML = paletteColors.map(([name, hex, label]) =>
@@ -1788,6 +1979,7 @@ function openAnnotationEditor(title, pane, annotation) {
 function saveAnnotation() {
   if (!activeAnnotation) return;
   const editing = Boolean(activeAnnotation.id);
+  const isImage = activeAnnotation.kind === 'image';
   try {
     const now = Date.now();
     annotationStore.save(activeAnnotation.title, {
@@ -1800,7 +1992,7 @@ function saveAnnotation() {
     getSelection()?.removeAllRanges();
     $('annotationDialog').close();
     renderView();
-    showNotice(editing ? 'Highlight updated.' : 'Highlight saved.');
+    showNotice(editing ? 'Note updated.' : isImage ? 'Image note saved.' : 'Highlight saved.');
   } catch (error) {
     console.error('Could not save highlight:', error);
     showNotice('The highlight could not be saved.');
@@ -1809,11 +2001,12 @@ function saveAnnotation() {
 
 function deleteActiveAnnotation() {
   if (!activeAnnotation?.id) return;
+  const isImage = activeAnnotation.kind === 'image';
   try {
     annotationStore.remove(activeAnnotation.title, activeAnnotation.id);
     $('annotationDialog').close();
     renderView();
-    showNotice('Highlight deleted.');
+    showNotice(isImage ? 'Image note deleted.' : 'Highlight deleted.');
   } catch (error) {
     console.error('Could not delete highlight:', error);
     showNotice('The highlight could not be deleted.');
@@ -1882,19 +2075,6 @@ function libraryItem(title, subtitle, action, actionLabel) {
   </div>`;
 }
 
-function libraryNoteItem(note) {
-  return `<article class="library-note">
-    <button type="button" class="library-note-open" data-library-open="${escapeHtml(note.title)}">
-      <i class="highlight-${escapeHtml(note.color)}" aria-hidden="true"></i>
-      <span>
-        <strong>${escapeHtml(note.note)}</strong>
-        <small><b>${escapeHtml(note.title)}</b>${note.section ? ` · ${escapeHtml(note.section)}` : ''}</small>
-      </span>
-    </button>
-    <time datetime="${new Date(note.createdAt).toISOString()}">${escapeHtml(new Date(note.createdAt).toLocaleDateString())}</time>
-  </article>`;
-}
-
 async function renderLibrary(tab = activeLibraryTab) {
   activeLibraryTab = tab;
   const library = libraryStore.snapshot();
@@ -1907,15 +2087,6 @@ async function renderLibrary(tab = activeLibraryTab) {
     content.innerHTML = library.bookmarks.length
       ? `<div class="library-list">${library.bookmarks.map((title) => libraryItem(title, '', `bookmark:${title}`, 'Remove')).join('')}</div>`
       : '<p class="library-empty">No bookmarks yet. Use ☆ Bookmark on an article.</p>';
-  } else if (tab === 'notes') {
-    const groups = window.BetterWikiAnnotations.groupAnnotationNotes(annotationStore.snapshot());
-    content.innerHTML = groups.length
-      ? `<div class="library-note-groups">${groups.map((group) => `
-        <section class="library-note-group">
-          <h2>${escapeHtml(group.category)} <span>${group.notes.length}</span></h2>
-          <div class="library-list">${group.notes.map(libraryNoteItem).join('')}</div>
-        </section>`).join('')}</div>`
-      : '<p class="library-empty">No notes yet. Right-click selected article text to create a highlight with a note.</p>';
   } else if (tab === 'collections') {
     const current = currentArticleTitle();
     content.innerHTML = `<form id="collectionForm" class="collection-create">
@@ -1948,6 +2119,72 @@ async function renderLibrary(tab = activeLibraryTab) {
 function openLibrary() {
   renderLibrary();
   $('libraryDialog').showModal();
+}
+
+function notesItem(note) {
+  return `<details class="notes-card" data-note-id="${escapeHtml(note.id)}" data-note-title="${escapeHtml(note.title)}">
+    <summary>
+      <span class="notes-card-color highlight-${escapeHtml(note.color)}" aria-label="${escapeHtml(note.color)} highlight"></span>
+      <span class="notes-card-copy">
+        <strong>${escapeHtml(note.note)}</strong>
+        <small>${escapeHtml(note.section || 'Beginning')} · ${escapeHtml(new Date(note.createdAt).toLocaleDateString())}</small>
+      </span>
+      <span class="notes-card-chevron" aria-hidden="true">⌄</span>
+    </summary>
+    <div class="notes-card-expanded">
+      <blockquote>${escapeHtml(note.quote)}</blockquote>
+      <label><span>Edit note</span><textarea maxlength="20000">${escapeHtml(note.note)}</textarea></label>
+      <div class="notes-card-actions">
+        <button type="button" data-note-save>Save note</button>
+        <button type="button" class="primary-action" data-note-jump>${note.kind === 'image' ? 'Open image' : 'Jump to text'}</button>
+      </div>
+    </div>
+  </details>`;
+}
+
+function renderNotes() {
+  const groups = window.BetterWikiAnnotations.groupAnnotationNotes(annotationStore.snapshot(), {
+    query: $('notesSearch').value,
+    sort: notesSort,
+  });
+  $('notesContent').innerHTML = groups.length
+    ? `<div class="notes-groups">${groups.map((group) => `
+      <section class="notes-category">
+        <h2><span>${escapeHtml(group.category)}</span><b>${group.count}</b></h2>
+        ${group.files.map((file) => `
+          <section class="notes-file">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v5h4"/>
+              </svg>
+              <span>${escapeHtml(file.title)}</span><b>${file.notes.length}</b>
+            </h3>
+            <div class="notes-file-list">${file.notes.map(notesItem).join('')}</div>
+          </section>`).join('')}
+      </section>`).join('')}</div>`
+    : `<p class="library-empty">${$('notesSearch').value.trim()
+      ? 'No notes match that search.'
+      : 'No notes yet. Highlight text or add a note from an image preview.'}</p>`;
+}
+
+function openNotes() {
+  notesSort = ['position', 'newest', 'oldest', 'color'].includes(notesSort) ? notesSort : 'position';
+  $('notesSort').value = notesSort;
+  renderNotes();
+  $('notesDialog').showModal();
+}
+
+async function jumpToNote(title, id) {
+  $('notesDialog').close();
+  const existing = [...view.querySelectorAll('[data-pane-tab][data-article-title]')]
+    .some((pane) => pane.dataset.articleTitle === title);
+  if (!existing) {
+    const tab = activeTab() || newTab();
+    await navigate(tab, title);
+  }
+  requestAnimationFrame(() => {
+    if (!jumpToAnnotation(id)) showNotice('The highlighted text is no longer available in this article.');
+  });
 }
 
 function formatReadingTime(durationMs) {
@@ -2059,6 +2296,7 @@ $('openSettings').addEventListener('click', openSettings);
 $('closeSettings').addEventListener('click', closeSettings);
 $('openShortcuts').addEventListener('click', openShortcuts);
 $('openLibrary').addEventListener('click', openLibrary);
+$('openNotes').addEventListener('click', openNotes);
 $('openStats').addEventListener('click', openStats);
 $('closeAnnotation').addEventListener('click', () => $('annotationDialog').close());
 $('saveAnnotation').addEventListener('click', saveAnnotation);
@@ -2157,6 +2395,7 @@ $('statsDialog').addEventListener('close', () => {
   startReadingSession(activeTab());
 });
 $('closeLibrary').addEventListener('click', () => $('libraryDialog').close());
+$('closeNotes').addEventListener('click', () => $('notesDialog').close());
 $('closeCitation').addEventListener('click', () => $('citationDialog').close());
 $('copyCitation').addEventListener('click', async () => {
   try {
@@ -2171,6 +2410,42 @@ $('copyCitation').addEventListener('click', async () => {
 $('closeShortcuts').addEventListener('click', closeShortcuts);
 $('libraryDialog').addEventListener('click', (event) => {
   if (event.target === event.currentTarget) $('libraryDialog').close();
+});
+$('notesDialog').addEventListener('click', (event) => {
+  if (event.target !== event.currentTarget) return;
+  $('notesDialog').close();
+});
+$('notesSearch').addEventListener('input', renderNotes);
+$('notesSort').addEventListener('change', (event) => {
+  notesSort = event.target.value;
+  renderNotes();
+});
+$('notesContent').addEventListener('click', async (event) => {
+  const card = event.target.closest('[data-note-id]');
+  if (!card) return;
+  const title = card.dataset.noteTitle;
+  const id = card.dataset.noteId;
+  if (event.target.closest('[data-note-jump]')) {
+    await jumpToNote(title, id);
+    return;
+  }
+  if (!event.target.closest('[data-note-save]')) return;
+  const annotation = annotationStore.snapshot(title).find((item) => item.id === id);
+  if (!annotation) return;
+  try {
+    annotationStore.save(title, {
+      ...annotation,
+      note: card.querySelector('textarea').value,
+      updatedAt: Date.now(),
+    });
+    saveScroll();
+    renderView();
+    renderNotes();
+    showNotice('Note updated.');
+  } catch (error) {
+    console.error('Could not save note:', error);
+    showNotice('The note could not be saved.');
+  }
 });
 $('statsDialog').addEventListener('click', async (event) => {
   if (event.target === event.currentTarget) {
@@ -2283,11 +2558,13 @@ $('equationDialog').addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeEquation();
 });
 $('closeImagePreview').addEventListener('click', closeImagePreview);
+$('annotateImage').addEventListener('click', editImagePreviewNote);
 $('imageDialog').querySelector('.image-preview-header').addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || event.target.closest('button')) return;
   const dialog = $('imageDialog');
   const bounds = dialog.getBoundingClientRect();
   dialog.style.position = 'fixed';
+  dialog.style.inset = 'auto';
   dialog.style.margin = '0';
   dialog.style.left = `${bounds.left}px`;
   dialog.style.top = `${bounds.top}px`;
@@ -2304,6 +2581,14 @@ $('imageDialog').querySelector('.image-preview-header').addEventListener('pointe
 $('imageDialog').addEventListener('pointermove', moveImagePreview);
 $('imageDialog').addEventListener('pointerup', finishImagePreviewDrag);
 $('imageDialog').addEventListener('pointercancel', finishImagePreviewDrag);
+$('imagePreview').addEventListener('load', () => {
+  const image = $('imagePreview');
+  $('imagePreviewResolution').textContent = `${image.naturalWidth} × ${image.naturalHeight}`;
+  fitImagePreviewToSource();
+});
+$('imagePreview').addEventListener('error', () => {
+  $('imagePreviewResolution').textContent = 'Resolution unavailable';
+});
 $('imageDialog').addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeImagePreview();
 });
@@ -2324,6 +2609,7 @@ $('downloadImage').addEventListener('click', async () => {
     $('downloadImage').disabled = false;
   }
 });
+window.addEventListener('resize', fitImagePreviewToSource);
 $('equationPreview').addEventListener('click', (event) => {
   const identifier = event.target.closest?.('mi')?.textContent?.trim();
   if (identifier) $('symbolContext').innerHTML = equationSymbolContext(identifier);
@@ -2405,6 +2691,7 @@ $('lineHeight').addEventListener('input', (e) => {
   setReadingPreference('--article-line-height', value, 'articleLineHeight');
   $('lineHeightValue').textContent = value.toFixed(2);
 });
+$('linkPreviews').addEventListener('change', (event) => setLinkPreviewsEnabled(event.target.checked));
 $('shortcutSettings').addEventListener('click', (event) => {
   const button = event.target.closest('[data-shortcut-action]');
   if (!button) return;
@@ -2436,6 +2723,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('equationDialog').open) { e.preventDefault(); closeEquation(); }
   else if (e.key === 'Escape' && $('citationDialog').open) { e.preventDefault(); $('citationDialog').close(); }
   else if (e.key === 'Escape' && $('libraryDialog').open) { e.preventDefault(); $('libraryDialog').close(); }
+  else if (e.key === 'Escape' && $('notesDialog').open) { e.preventDefault(); $('notesDialog').close(); }
   else if (e.key === 'Escape' && $('statsDialog').open) { e.preventDefault(); $('statsDialog').close(); }
   else if (e.key === 'Escape' && $('shortcutsDialog').open) { e.preventDefault(); closeShortcuts(); }
   else if (e.key === 'Escape' && !$('findBar').hidden) { e.preventDefault(); closeFind(); }
@@ -2486,6 +2774,7 @@ $('lineHeight').value = savedLineHeight;
 $('lineHeightValue').textContent = savedLineHeight.toFixed(2);
 setReadingPreference('--article-font-size', `${savedFontSize}rem`, 'articleFontSize');
 setReadingPreference('--article-line-height', savedLineHeight, 'articleLineHeight');
+setLinkPreviewsEnabled(localStorage.getItem('linkPreviews') !== 'false');
 setAccent(localStorage.getItem('accentColor') || 'theme');
 setHighlightPalette(localStorage.getItem('highlightPalette') || 'classic', false);
 setInterfaceDensity(localStorage.getItem('interfaceDensity') || 'comfortable');

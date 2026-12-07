@@ -54,18 +54,83 @@
     return math;
   }
 
+  function mathFragment(element) {
+    if (!element) return null;
+    if (element.localName === 'math') return element;
+    if (element.childElementCount === 1 && element.firstElementChild?.localName === 'math') {
+      return element.firstElementChild;
+    }
+    return null;
+  }
+
+  function appendVisibleMathContent(target, math) {
+    const appendNode = (node) => {
+      if (node.nodeType !== 1) {
+        target.append(node);
+        return;
+      }
+      const tag = node.localName.toLowerCase();
+      if (tag === 'annotation' || tag === 'annotation-xml') return;
+      if (tag === 'semantics') {
+        [...node.childNodes].forEach(appendNode);
+        return;
+      }
+      target.append(node);
+    };
+    [...math.childNodes].forEach(appendNode);
+  }
+
+  function combineMathFragments(fragments, documentObject) {
+    const populated = fragments.filter(Boolean);
+    if (populated.length < 2) return populated[0];
+
+    const merged = populated[0];
+    const row = documentObject.createElement('mrow');
+    populated.forEach((math) => appendVisibleMathContent(row, math));
+    merged.replaceChildren(row);
+    merged.classList.add('template-integral');
+
+    populated.slice(1).forEach((math) => {
+      const wrapper = math.parentElement;
+      if (wrapper && wrapper !== merged.parentElement && wrapper.childElementCount === 1) wrapper.remove();
+      else math.remove();
+    });
+    return merged;
+  }
+
   function replaceTemplateIntegralImages(template, documentObject) {
     template.content.querySelectorAll('img[alt]').forEach((image) => {
       const symbol = TEMPLATE_INTEGRALS.get(image.alt.trim());
       if (!symbol) return;
 
       const container = image.closest('.skin-invert') || image;
+      const previousMath = mathFragment(container.previousElementSibling);
       const next = container.nextElementSibling;
       const scriptContent = next?.childElementCount === 1 && next.firstElementChild?.localName === 'math'
         ? next.firstElementChild
         : null;
-      container.replaceWith(integralMathElement(documentObject, symbol, scriptContent));
+      const followingMath = scriptContent
+        ? mathFragment(next.nextElementSibling)
+        : mathFragment(next);
+      const integral = integralMathElement(documentObject, symbol, scriptContent);
+      container.replaceWith(integral);
       if (scriptContent) next.remove();
+      combineMathFragments([previousMath, integral, followingMath], documentObject);
+    });
+  }
+
+  function markMathContainers(template) {
+    template.content.querySelectorAll('.math_proof, .math_proof-qed, .equation-box, .math_theorem').forEach((element) => {
+      element.classList.add('bw-math-box');
+      if (element.classList.contains('math_proof') || element.classList.contains('math_proof-qed')) {
+        element.classList.add('bw-proof-box');
+        element.setAttribute('role', 'group');
+        element.setAttribute('aria-label', 'Mathematical proof');
+      } else if (element.classList.contains('math_theorem')) {
+        element.classList.add('bw-theorem-box');
+      } else {
+        element.classList.add('bw-equation-box');
+      }
     });
   }
 
@@ -94,6 +159,7 @@
     const template = documentObject.createElement('template');
     template.innerHTML = html;
 
+    markMathContainers(template);
     replaceTemplateIntegralImages(template, documentObject);
 
     template.content.querySelectorAll('[src^="//"]').forEach((element) => {
@@ -137,6 +203,11 @@
     template.innerHTML = html;
     template.content.querySelectorAll('script, style, template').forEach((element) => element.remove());
     return template.content.textContent.trim();
+  }
+
+  function wikipediaThumbnailUrl(data) {
+    const source = data?.query?.pages?.[0]?.thumbnail?.source;
+    return typeof source === 'string' && isSafeImage(source) ? source : null;
   }
 
   const LATEX_OPERATORS = new Map([
@@ -247,5 +318,6 @@
     mathToLatex,
     plainTextHtml,
     sanitizeArticleHtml,
+    wikipediaThumbnailUrl,
   };
 });

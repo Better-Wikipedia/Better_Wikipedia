@@ -21,6 +21,7 @@ A thoughtfully improved, desktop-first Wikipedia reader designed by a physicist.
 
 - Clean, sanitized Wikipedia article markup rendered as native content
 - Native MathML equation display with an equation inspector and previous/next navigation
+- Theme-aware theorem, proof, and equation boxes from mathematical Wikipedia articles
 - Copy equations as LaTeX, MathML, or plain text
 - Common physics-symbol context and keyboard-focusable equations
 - Responsive, scrollable tables and expandable Wikipedia series sections

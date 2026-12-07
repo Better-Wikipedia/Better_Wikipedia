@@ -6,6 +6,7 @@ const {
   mathToLatex,
   plainTextHtml,
   sanitizeArticleHtml,
+  wikipediaThumbnailUrl,
 } = require('../src/article');
 
 const { document } = new JSDOM('<!doctype html>').window;
@@ -64,12 +65,14 @@ test('replaces template integral images with native MathML', () => {
   `, document);
   const root = document.createElement('div');
   root.innerHTML = output;
-  const integral = root.querySelector('math.template-integral');
+  const equations = root.querySelectorAll('math');
+  const integral = equations[0];
 
+  assert.equal(equations.length, 1);
   assert.equal(integral.querySelector('msub > mo').textContent, '∯');
   assert.equal(integral.querySelector('msub > mrow').textContent, 'S');
   assert.equal(root.querySelector('img'), null);
-  assert.equal(root.querySelectorAll('math').length, 3);
+  assert.equal(mathToLatex(integral), 'F={\\oiint}_{S}F');
 });
 
 test('leaves non-integral article images intact', () => {
@@ -82,8 +85,45 @@ test('leaves non-integral article images intact', () => {
   assert.equal(root.querySelector('img').alt, 'A vector field');
 });
 
+test('normalizes Wikipedia theorem, proof, and equation boxes', () => {
+  const output = sanitizeArticleHtml(`
+    <div class="math&#95;theorem" style="border: 10px solid red"><p><strong class="theorem-name">Theorem</strong> Statement</p></div>
+    <div class="math&#95;proof" style="padding: 99px"><strong>Proof</strong><p>Reasoning.</p></div>
+    <div class="equation-box" style="border-color: red; display: table"><b>Euler equation</b><br><math><mi>E</mi><mo>=</mo><mi>x</mi></math></div>
+  `, document);
+  const root = document.createElement('div');
+  root.innerHTML = output;
+
+  const theorem = root.querySelector('.math_theorem');
+  const proof = root.querySelector('.math_proof');
+  const equation = root.querySelector('.equation-box');
+  assert.equal(theorem.classList.contains('bw-theorem-box'), true);
+  assert.equal(proof.classList.contains('bw-proof-box'), true);
+  assert.equal(proof.getAttribute('role'), 'group');
+  assert.equal(proof.getAttribute('aria-label'), 'Mathematical proof');
+  assert.equal(equation.classList.contains('bw-equation-box'), true);
+  assert.equal(root.querySelector('[style]'), null);
+  assert.equal(root.querySelectorAll('.bw-math-box').length, 3);
+});
+
 test('extracts a safe plain-text title', () => {
   assert.equal(plainTextHtml('<b>Schrödinger</b> equation <script>bad()</script>', document), 'Schrödinger equation');
+});
+
+test('extracts only safe Wikipedia preview thumbnails', () => {
+  assert.equal(
+    wikipediaThumbnailUrl({
+      query: { pages: [{ thumbnail: { source: 'https://upload.wikimedia.org/example.jpg' } }] },
+    }),
+    'https://upload.wikimedia.org/example.jpg',
+  );
+  assert.equal(
+    wikipediaThumbnailUrl({
+      query: { pages: [{ thumbnail: { source: 'https://attacker.example/pixel.png' } }] },
+    }),
+    null,
+  );
+  assert.equal(wikipediaThumbnailUrl({ query: { pages: [] } }), null);
 });
 
 test('converts common MathML structures to LaTeX', () => {

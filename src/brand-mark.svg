@@ -1,6 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
   <title id="title">Better Wikipedia</title>
-  <desc id="desc">Two blue circles, one nested inside the other</desc>
-  <circle cx="256" cy="256" r="148" fill="none" stroke="#3973ff" stroke-width="34"/>
-  <circle cx="256" cy="256" r="72" fill="none" stroke="#173fd0" stroke-width="28"/>
+  <desc id="desc">A smooth circular spectrum in blue, cyan, green, amber, pink, and violet</desc>
+  <defs>
+    <linearGradient id="gradient-blue-cyan" gradientUnits="userSpaceOnUse" x1="256" y1="80" x2="408.42" y2="168">
+      <stop stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="gradient-cyan-green" gradientUnits="userSpaceOnUse" x1="408.42" y1="168" x2="408.42" y2="344">
+      <stop stop-color="#22D3EE"/>
+      <stop offset="1" stop-color="#4ADE80"/>
+    </linearGradient>
+    <linearGradient id="gradient-green-amber" gradientUnits="userSpaceOnUse" x1="408.42" y1="344" x2="256" y2="432">
+      <stop stop-color="#4ADE80"/>
+      <stop offset="1" stop-color="#FBBF24"/>
+    </linearGradient>
+    <linearGradient id="gradient-amber-pink" gradientUnits="userSpaceOnUse" x1="256" y1="432" x2="103.58" y2="344">
+      <stop stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#F43F5E"/>
+    </linearGradient>
+    <linearGradient id="gradient-pink-violet" gradientUnits="userSpaceOnUse" x1="103.58" y1="344" x2="103.58" y2="168">
+      <stop stop-color="#F43F5E"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="gradient-violet-blue" gradientUnits="userSpaceOnUse" x1="103.58" y1="168" x2="256" y2="80">
+      <stop stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="32" stroke-linecap="round">
+    <path d="M256 80 A176 176 0 0 1 408.42 168" stroke="url(#gradient-blue-cyan)"/>
+    <path d="M408.42 168 A176 176 0 0 1 408.42 344" stroke="url(#gradient-cyan-green)"/>
+    <path d="M408.42 344 A176 176 0 0 1 256 432" stroke="url(#gradient-green-amber)"/>
+    <path d="M256 432 A176 176 0 0 1 103.58 344" stroke="url(#gradient-amber-pink)"/>
+    <path d="M103.58 344 A176 176 0 0 1 103.58 168" stroke="url(#gradient-pink-violet)"/>
+    <path d="M103.58 168 A176 176 0 0 1 256 80" stroke="url(#gradient-violet-blue)"/>
+  </g>
 </svg>

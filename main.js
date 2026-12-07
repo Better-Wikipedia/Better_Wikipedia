@@ -89,7 +89,7 @@ function createMain() {
           }
           return checks.every(Boolean);
         })()`);
-        const linkBehavior = await main.webContents.executeJavaScript(`(() => {
+        const linkBehavior = await main.webContents.executeJavaScript(`(async () => {
           const tabsBefore = document.querySelectorAll('[role="tab"]').length;
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true }));
           const modifierHighlighted = document.documentElement.classList.contains('new-tab-modifier');
@@ -98,13 +98,23 @@ function createMain() {
           link.setAttribute('href', '/wiki/Ctrl_click_test');
           document.querySelector('#view').append(link);
           link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+          const previewDelayed = document.querySelector('#linkPreview').hidden;
+          await new Promise((resolve) => setTimeout(resolve, 550));
           const previewShown = !document.querySelector('#linkPreview').hidden;
+          const setting = document.querySelector('#linkPreviews');
+          setting.checked = false;
+          setting.dispatchEvent(new Event('change', { bubbles: true }));
+          const previewDisabled = document.querySelector('#linkPreview').hidden;
+          setting.checked = true;
+          setting.dispatchEvent(new Event('change', { bubbles: true }));
           link.dispatchEvent(new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true }));
           link.remove();
           return {
             ctrlClickOpenedTab: document.querySelectorAll('[role="tab"]').length === tabsBefore + 1,
             modifierHighlighted,
-            previewShown
+            previewDelayed,
+            previewShown,
+            previewDisabled
           };
         })()`);
         const imagePreview = await main.webContents.executeJavaScript(`(() => {
@@ -210,7 +220,9 @@ function createMain() {
           || !state.findFocusRestored
           || !state.linkBehavior.ctrlClickOpenedTab
           || !state.linkBehavior.modifierHighlighted
+          || !state.linkBehavior.previewDelayed
           || !state.linkBehavior.previewShown
+          || !state.linkBehavior.previewDisabled
           || !state.imagePreview.open
           || state.imagePreview.caption !== 'Example caption'
           || !state.imagePreview.downloadAvailable
